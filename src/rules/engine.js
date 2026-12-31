@@ -335,7 +335,7 @@ export class Engine {
     for (let i = k * 8, e = i + 6; i < e; i++) if (this.top[NEAR[i]] >= 0) bits |= 1 << typeOf[this.top[NEAR[i]]];
     return bits & ~(1 << M);
   }
-  isPinned(c) { return this.pin[c] === 1; } // valid after findPins() or legalMoves()
+  isPinned(c) { return this.pin[c] === 1; } // valid only right after findPins()
 
   throwsFrom(k, visit) { // the bug on k is a free, uncovered, unfrozen thrower on the ground
     const { height: h, top, pin } = this;

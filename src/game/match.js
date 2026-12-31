@@ -1,6 +1,8 @@
 // One game: turn order, result and move list. The only place that applies moves to a live game.
 import { Engine } from '../rules/engine.js';
-import { gameText, moveText, parseGame, parseMove } from '../rules/notation.js';
+import { EXPANSIONS, gameText, moveText, parseGame, parseMove } from '../rules/notation.js';
+
+const isMove = m => !!m && typeof m === 'object' && (m.pass === true || (typeof m.id === 'string' && typeof m.to === 'string' && (m.from === null || typeof m.from === 'string')));
 
 export class Match {
   #engine;
@@ -9,7 +11,8 @@ export class Match {
   #legal = null;
   #texts = null;
 
-  constructor(expansions = '') {
+  constructor(expansions = '') { // one of EXPANSIONS, letters in M, L, P order
+    if (!EXPANSIONS.includes(expansions)) throw new Error(`unknown expansions ${expansions}`);
     this.expansions = expansions;
     this.history = []; // move texts
     this.#engine = new Engine(expansions);
@@ -30,7 +33,7 @@ export class Match {
   // Takes a move object or its text. Returns false, changing nothing, unless it is legal right now.
   play(move) {
     if (this.#end) return false;
-    const text = typeof move === 'string' ? move : move && typeof move === 'object' ? moveText(move) : '';
+    const text = typeof move === 'string' ? move : isMove(move) ? moveText(move) : null;
     if (!parseMove(text)) return false;
     if (!this.#legal) this.#refresh();
     const hit = this.#texts.get(text); // compared by true coordinates, so far-away aliases never match

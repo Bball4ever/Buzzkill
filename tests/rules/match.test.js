@@ -30,7 +30,8 @@ describe('repetition', () => {
 describe('match', () => {
   it('refuses illegal, junk and far-away-alias moves without changing anything', () => {
     const m = new Match('MLP'), before = m.toText();
-    for (const x of ['wQ@0,0', 'bA1@0,0', 'wA2@0,0', 'wA1@64,0', 'wA1@0,-64', 'pass', '', '<b>', null, undefined, 7, {}, { id: 'wA1' }]) expect(m.play(x)).toBe(false);
+    const junk = ['{"id":{"toString":1},"from":null,"to":"0,0"}', '{"id":"wA1","from":null,"to":{"toString":null}}', '{"id":["wA1"],"from":null,"to":["0,0"]}'].map(t => JSON.parse(t));
+    for (const x of ['wQ@0,0', 'bA1@0,0', 'wA2@0,0', 'wA1@64,0', 'wA1@0,-64', 'pass', '', '<b>', null, undefined, 7, {}, { id: 'wA1' }, { pass: 1 }, ...junk]) expect(m.play(x)).toBe(false);
     expect(m.toText()).toBe(before);
     expect(m.play('wA1@0,0')).toBe(true);
   });
@@ -62,8 +63,10 @@ describe('match', () => {
     for (const t of [null, '', '1||', '2|||', '1|LM||', '1|MM||', '1|X||', '1|||lost', '1||wA1@64,0|', '1||wA1@0,0;|', '1||wQ@0,0|', `1||${over};${LOOP[1]}|`, `1||${over}|agreed`]) expect(Match.fromText(t)).toBe(null);
     expect(Match.fromText(`1||${over}|`)).not.toBe(null);
   });
-  it('keeps true coordinates when the group wanders', () => {
-    // Two queens walk around each other's helpers; text must always match the legal list after a reload.
+  it('refuses expansion strings it could not reload', () => {
+    for (const x of ['LM', 'PLM', 'X', 'MM']) expect(() => new Match(x)).toThrow();
+  });
+  it('reloading gives the same board', () => {
     const m = randomGame(7, 300);
     expect(Match.fromText(m.toText()).board()).toEqual(m.board());
   });
