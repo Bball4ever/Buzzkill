@@ -20,5 +20,8 @@
     "globals": "^17.15.1",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@babylonjs/core": "^9.40.0"
   }
 }

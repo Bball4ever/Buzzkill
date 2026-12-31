@@ -1,5 +1,6 @@
 // One game: turn order, result and move list. The only place that applies moves to a live game.
 import { Engine } from '../rules/engine.js';
+import { pathOf } from '../rules/paths.js';
 import { EXPANSIONS, gameText, moveText, parseGame, parseMove } from '../rules/notation.js';
 
 const isMove = m => !!m && typeof m === 'object' && (m.pass === true || (typeof m.id === 'string' && typeof m.to === 'string' && (m.from === null || typeof m.from === 'string')));
@@ -30,17 +31,18 @@ export class Match {
     if (!this.#legal) this.#refresh();
     return this.#legal.map(x => ({ ...x.move }));
   }
+  // The route a legal move takes, for drawing it. Null for a pass or an illegal move. Ask before playing.
+  path(move) {
+    const hit = this.#find(move);
+    return hit ? pathOf(this.#engine, hit.packed) : null;
+  }
   // Takes a move object or its text. Returns false, changing nothing, unless it is legal right now.
   play(move) {
-    if (this.#end) return false;
-    const text = typeof move === 'string' ? move : isMove(move) ? moveText(move) : null;
-    if (!parseMove(text)) return false;
-    if (!this.#legal) this.#refresh();
-    const hit = this.#texts.get(text); // compared by true coordinates, so far-away aliases never match
+    const hit = this.#find(move);
     if (!hit) return false;
     this.#engine.play(hit.packed);
     this.#legal = this.#texts = null;
-    this.history.push(text);
+    this.history.push(moveText(hit.move));
     const times = this.#count(), won = this.#engine.result();
     if (won === 'draw') this.#end = { winner: null, reason: 'bothQueens' };
     else if (won) this.#end = { winner: won, reason: 'queen' };
@@ -73,6 +75,13 @@ export class Match {
     return m;
   }
 
+  #find(move) { // the matching legal move, or undefined
+    if (this.#end) return undefined;
+    const text = typeof move === 'string' ? move : isMove(move) ? moveText(move) : null;
+    if (!parseMove(text)) return undefined;
+    if (!this.#legal) this.#refresh();
+    return this.#texts.get(text); // compared by true coordinates, so far-away aliases never match
+  }
   #count() {
     const n = (this.#counts.get(this.hash) || 0) + 1;
     this.#counts.set(this.hash, n);
