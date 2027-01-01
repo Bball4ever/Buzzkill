@@ -10,10 +10,14 @@ concurrency:
 jobs:
   slow:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [perft, speed, random]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npm run test:slow
+      - run: npm run test:slow -- tests/slow/${{ matrix.part }}.test.js

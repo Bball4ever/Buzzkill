@@ -342,6 +342,18 @@ export class Engine {
     for (let i = k * 8, e = i + 6; i < e; i++) if (this.top[NEAR[i]] >= 0) bits |= 1 << typeOf[this.top[NEAR[i]]];
     return bits & ~(1 << M);
   }
+  // Quick test for judging positions: could the top bug on this cell go somewhere, ignoring who moved last
+  // and pillbug throws? Needs findPins() first.
+  canStir(p, c) {
+    const h = this.height, n = c * 8;
+    if (h[c] > 1) return true;
+    if (this.pin[c]) return false;
+    const powers = this.powers(p, c);
+    if (powers & ((1 << B) | (1 << G) | (1 << L))) return true; // these leave over the top
+    if (!powers) return false;
+    for (let i = 0; i < 6; i++) if (h[NEAR[n + i]] === 0 && (h[NEAR[n + i + 1]] === 0) !== (h[NEAR[n + PREV[i]]] === 0)) return true;
+    return false;
+  }
   isPinned(c) { return this.pin[c] === 1; } // valid only right after findPins()
 
   throwsFrom(k, visit) { // the bug on k is a free, uncovered, unfrozen thrower on the ground

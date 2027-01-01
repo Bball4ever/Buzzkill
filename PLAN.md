@@ -11,6 +11,7 @@ A 3D browser version of the board game Hive. Surround the other player's queen b
 - Step 1: Vite project, CI, Pages deploy, both rules engines, move text, and `match.js`.
 - Step 2: the 3D table, eight bugs, camera, move paths, and Same Screen play by tapping.
 - Step 3: menus, setup, trays, messages, Confirm Move, resigning, winner screen, saved settings.
+- Step 4: a bot that searches in a worker, takes wins, stops losses, and beats random play.
 
 ## 1. Decisions already made
 
@@ -151,7 +152,7 @@ src/
 
 **Done when** a game can be started, finished and restarted 3 times in a row with nothing left over from the previous one.
 
-### Step 4: The bot brain
+### Step 4: The bot brain (done)
 **This step adds** one solid bot opponent.
 
 - Runs in a web worker so the 3D view never freezes. Canceling a game stops it immediately.

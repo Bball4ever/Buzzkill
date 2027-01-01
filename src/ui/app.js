@@ -1,6 +1,6 @@
 // Moves between the menu, game setup and the game.
-import { EXPANSIONS } from '../rules/notation.js';
-import { BUG_NAMES } from '../config.js';
+import { BOTS, BUG_NAMES } from '../config.js';
+import { botPlayer } from '../players/bot.js';
 import { localPlayer } from '../players/local.js';
 import { attachInput } from '../view/input.js';
 import { ask } from './dialog.js';
@@ -16,7 +16,7 @@ const pick = (label, name, options, value, change) => el('fieldset', {}, el('leg
 export class App {
   constructor({ root, stage, camera, board, settings }) {
     Object.assign(this, { board, camera, settings });
-    this.setup = { bugs: { M: true, L: true, P: true }, white: 'random' }; // remembered while the page is open
+    this.setup = { bugs: { M: true, L: true, P: true }, white: 'random', bot: BOTS[0].id }; // remembered while the page is open
     this.page = el('main', { class: 'page' });
     root.append(this.page);
     this.game = new GameScreen({
@@ -37,22 +37,34 @@ export class App {
     this.show(
       el('h1', {}, 'Buzzkill'),
       el('p', {}, "Trap the other queen before they trap yours."),
-      el('div', { class: 'choices tall' }, button('Same Screen', () => this.showSetup(), { class: 'main' }), button('Settings', () => this.showSettings())));
+      el('div', { class: 'choices tall' }, button('Play a Bot', () => this.showSetup('bot'), { class: 'main' }), button('Same Screen', () => this.showSetup('same')), button('Settings', () => this.showSettings())));
   }
-  showSetup() {
-    const { setup } = this;
+  showSetup(mode) {
+    const { setup } = this, [one, two] = this.seats(mode);
+    this.mode = mode;
     this.show(
-      el('h1', {}, 'Same Screen'),
-      el('p', {}, 'Two players, one device.'),
+      el('h1', {}, mode === 'bot' ? 'Play a Bot' : 'Same Screen'),
+      el('p', {}, mode === 'bot' ? 'You against the computer.' : 'Two players, one device.'),
       el('fieldset', {}, el('legend', {}, 'Extra bugs'), ...['M', 'L', 'P'].map(t => toggle(BUG_NAMES[t], setup.bugs[t], on => { setup.bugs[t] = on; }, bugIcon(t, 'w')))),
-      pick('Who plays White? White goes first.', 'white', [['random', 'Random'], ['1', 'Player 1'], ['2', 'Player 2']], setup.white, v => { setup.white = v; }),
+      pick('Who plays White? White goes first.', 'white', [['random', 'Random'], ['1', one], ['2', two]], setup.white, v => { setup.white = v; }),
       el('div', { class: 'choices' }, button('Back', () => this.showMenu()), button('Start game', () => this.begin(), { class: 'main' })));
   }
+  get bot() { return BOTS.find(b => b.id === this.setup.bot); }
+  seats(mode) { return mode === 'bot' ? ['You', this.bot.name] : ['Player 1', 'Player 2']; }
   begin() { // also "Play again": same choices, and a random colour is drawn afresh
     const { setup } = this, first = setup.white === 'random' ? (Math.random() < 0.5 ? '1' : '2') : setup.white;
-    this.startSameScreen({ expansions: EXPANSIONS.find(x => x === ['M', 'L', 'P'].filter(t => setup.bugs[t]).join('')), names: first === '1' ? { w: 'Player 1', b: 'Player 2' } : { w: 'Player 2', b: 'Player 1' } });
+    const expansions = ['M', 'L', 'P'].filter(t => setup.bugs[t]).join(''), [one, two] = this.seats(this.mode), mine = first === '1' ? 'w' : 'b';
+    const second = this.mode === 'bot' ? botPlayer(this.bot) : localPlayer();
+    this.page.hidden = true;
+    this.game.start({
+      expansions,
+      bottom: this.mode === 'bot' ? mine : 'w',
+      names: mine === 'w' ? { w: one, b: two } : { w: two, b: one },
+      players: mine === 'w' ? { w: localPlayer(), b: second } : { w: second, b: localPlayer() },
+    });
   }
   startSameScreen({ names = { w: 'Player 1', b: 'Player 2' }, ...rest }) {
+    this.mode = 'same';
     this.page.hidden = true;
     this.game.start({ ...rest, names, players: { w: localPlayer(), b: localPlayer() } });
   }
