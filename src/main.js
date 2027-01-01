@@ -13,7 +13,8 @@ const canvas = el('canvas', { 'aria-label': 'Game table' });
 root.append(canvas);
 const stage = createStage(canvas), camera = createCamera(stage), board = createBoard(stage);
 const app = new App({ root, stage, camera, board, settings: createSettings() });
-app.showMenu();
+if (location.hash.startsWith('#play=')) app.online.openLink(); // came here through a friend's link
+else app.showMenu();
 
 if (new URLSearchParams(location.search).has('test')) {
   // For browser tests: read what is on screen, and load a saved game (every move in it is still checked).
@@ -32,6 +33,7 @@ if (new URLSearchParams(location.search).has('test')) {
     camera: () => ({ alpha: camera.cam.alpha, beta: camera.cam.beta, radius: camera.cam.radius, x: camera.cam.target.x, z: camera.cam.target.z, y: camera.cam.position.y }),
     bot: () => { const p = Object.values(game.players ?? {}).find(x => x.kind === 'bot'); return p ? { lastMs: p.lastMs, thinkMs: p.bot.thinkMs } : null; },
     speak: text => { game.speak(['w', 'b'].find(c => game.players[c].kind === 'bot'), text); return true; },
+    wire(text) { app.online.session.link.send(text); }, // say anything at all to the other browser
     load(text) { const match = Match.fromText(text); if (match) app.startSameScreen({ match }); return !!match; },
     // Swap in a player who can be made to answer whenever the test likes, even after the game is gone.
     slowPlayer() {

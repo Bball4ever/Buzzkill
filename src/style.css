@@ -82,3 +82,9 @@ legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .toast { z-index: 2; }
 .last-word { display: flex; align-items: center; justify-content: center; gap: 10px; font-style: italic; }
 .last-word .portrait { width: 48px; height: 48px; }
+.field { display: block; margin-bottom: 14px; }
+.field input, .link input { width: 100%; min-height: 44px; margin-top: 4px; padding: 0 12px; font: inherit; color: var(--ink); background: var(--cream); border: 2px solid #6b4a33; border-radius: 12px; }
+.link { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.link input { flex: 1 0 100%; margin: 0; }
+.link button { flex: 1; }
+.note:empty { display: none; }

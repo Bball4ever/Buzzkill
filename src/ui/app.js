@@ -7,13 +7,14 @@ import { ask } from './dialog.js';
 import { el } from './dom.js';
 import { GameScreen } from './gameScreen.js';
 import { bugIcon } from './icons.js';
+import { Online } from './online.js';
 import { LINES } from '../bots/lines.js';
 import { portrait } from './portraits.js';
 import { addResult, recordText } from './record.js';
 
-const button = (label, onclick, props = {}) => el('button', { type: 'button', onclick, ...props }, label);
+export const button = (label, onclick, props = {}) => el('button', { type: 'button', onclick, ...props }, label);
 const toggle = (label, on, change, icon) => el('label', { class: 'switch' }, icon, el('span', {}, label), el('input', { type: 'checkbox', role: 'switch', checked: on, onchange: e => change(e.target.checked) }));
-const pick = (label, name, options, value, change) => el('fieldset', {}, el('legend', {}, label),
+export const pick = (label, name, options, value, change) => el('fieldset', {}, el('legend', {}, label),
   el('div', { class: 'options' }, ...options.map(([v, text]) => el('label', {}, el('input', { type: 'radio', name, value: v, checked: v === value, onchange: () => change(v) }), el('span', {}, text)))));
 
 export class App {
@@ -27,6 +28,7 @@ export class App {
       hooks: { again: () => this.begin(), menu: () => this.showMenu(), settings: () => this.showSettings(),
         ended: (end, players) => this.keepScore(end, players) },
     });
+    this.online = new Online(this);
     attachInput(stage.engine.getRenderingCanvas(), camera, (x, y, pointer) => this.game.tapAt(x, y, pointer));
     const motion = () => { const on = settings.get('reducedMotion'); board.setReducedMotion(on); camera.setReducedMotion(on); };
     settings.onChange(key => { motion(); if (key === 'confirm') this.game.clearSelection(); });
@@ -38,10 +40,11 @@ export class App {
   }
   showMenu() {
     this.game.stop();
+    this.online.leave();
     this.show(
       el('h1', {}, 'Buzzkill'),
       el('p', {}, "Trap the other queen before they trap yours."),
-      el('div', { class: 'choices tall' }, button('Play a Bot', () => this.showBots(), { class: 'main' }), button('Same Screen', () => this.showSetup('same')), button('Settings', () => this.showSettings())));
+      el('div', { class: 'choices tall' }, button('Play a Bot', () => this.showBots(), { class: 'main' }), button('Play a Friend', () => this.online.showSetup()), button('Same Screen', () => this.showSetup('same')), button('Settings', () => this.showSettings())));
   }
   showBots() {
     this.show(
@@ -60,15 +63,20 @@ export class App {
     this.mode = mode;
     this.show(
       mode === 'bot' ? el('div', { class: 'versus' }, portrait(this.bot.id), el('div', {}, el('h1', {}, this.bot.name), el('p', {}, `${this.bot.level}. ${recordText(this.bot.id)}.`))) : el('div', {}, el('h1', {}, 'Same Screen'), el('p', {}, 'Two players, one device.')),
-      el('fieldset', {}, el('legend', {}, 'Extra bugs'), ...['M', 'L', 'P'].map(t => toggle(BUG_NAMES[t], setup.bugs[t], on => { setup.bugs[t] = on; }, bugIcon(t, 'w')))),
+      this.bugSwitches(),
       pick('Who plays White? White goes first.', 'white', [['random', 'Random'], ['1', one], ['2', two]], setup.white, v => { setup.white = v; }),
       el('div', { class: 'choices' }, button('Back', () => (mode === 'bot' ? this.showBots() : this.showMenu())), button('Start game', () => this.begin(), { class: 'main' })));
   }
+  bugSwitches() {
+    const { bugs } = this.setup;
+    return el('fieldset', {}, el('legend', {}, 'Extra bugs'), ...['M', 'L', 'P'].map(t => toggle(BUG_NAMES[t], bugs[t], on => { bugs[t] = on; }, bugIcon(t, 'w'))));
+  }
+  get expansions() { return ['M', 'L', 'P'].filter(t => this.setup.bugs[t]).join(''); }
   get bot() { return BOTS.find(b => b.id === this.setup.bot); }
   seats(mode) { return mode === 'bot' ? ['You', this.bot.name] : ['Player 1', 'Player 2']; }
   begin() { // also "Play again": same choices, and a random colour is drawn afresh
     const { setup } = this, first = setup.white === 'random' ? (Math.random() < 0.5 ? '1' : '2') : setup.white;
-    const expansions = ['M', 'L', 'P'].filter(t => setup.bugs[t]).join(''), [one, two] = this.seats(this.mode), mine = first === '1' ? 'w' : 'b';
+    const { expansions } = this, [one, two] = this.seats(this.mode), mine = first === '1' ? 'w' : 'b';
     const second = this.mode === 'bot' ? botPlayer(this.bot) : localPlayer();
     this.page.hidden = true;
     this.game.start({

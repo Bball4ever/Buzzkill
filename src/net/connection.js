@@ -1,0 +1,114 @@
+// The only file that knows about PeerJS. Turns it into plain links: { send(text), close(), onMessage, onClose }.
+import { NET } from '../config.js';
+
+// on: { ready(), link(link), trouble(kind) }
+//   ready     the server knows us (host: friends can join now)
+//   trouble   'server'   can't reach the matchmaking server
+//             'expired'  nobody is waiting under this code
+//             'silent'   the friend's browser isn't answering
+//             'blocked'  both are there, but their networks refuse a direct link
+//             'old'      this browser can't do it
+// port is for tests: a server on this computer, and no outside help.
+export function connect({ code, id, host, port = 0, on }) {
+  let peer = null, dead = false, tries = 0, linked = false, known = false;
+  const timers = new Set(), links = new Set(), conns = new Set(), knocking = new Map();
+  const later = (ms, f) => { const t = setTimeout(() => { timers.delete(t); if (!dead) f(); }, ms); timers.add(t); return t; };
+  const trouble = kind => { if (!dead) on.trouble?.(kind); };
+
+  const wrap = conn => {
+    const link = {
+      send(text) { if (conn.open) try { conn.send(text); } catch { /* it just closed; onClose follows */ } },
+      close() { // let the last words out first
+        links.delete(link);
+        link.onMessage = link.onClose = null;
+        const until = Date.now() + 1000, tick = () => (conn.dataChannel?.bufferedAmount && Date.now() < until ? setTimeout(tick, 50) : setTimeout(() => conn.close(), 200));
+        tick();
+      },
+      onMessage: null, onClose: null,
+    };
+    const over = () => { conns.delete(conn); if (links.delete(link)) link.onClose?.(); };
+    links.add(link);
+    conns.add(conn);
+    conn.on('data', d => link.onMessage?.(d));
+    conn.on('close', over);
+    conn.on('error', over);
+    return link;
+  };
+  const opened = conn => { linked = true; on.link?.(wrap(conn)); };
+
+  const callFriend = () => {
+    const conn = peer.connect(NET.idPrefix + code, { serialization: 'raw', reliable: true });
+    if (!conn) return trouble('server');
+    let done = false;
+    const fail = kind => { if (!done) { done = true; conn.close(); trouble(kind); } };
+    conn.on('open', () => { if (!done) { done = true; opened(conn); } });
+    conn.on('error', () => fail('blocked'));
+    later(NET.joinMs, () => fail(conn.peerConnection?.remoteDescription ? 'blocked' : 'silent'));
+  };
+  const welcome = conn => { // anyone with the link. Who gets to stay is the session's business
+    if (conn.serialization !== 'raw') return conn.close();
+    on.ready?.(); // someone is at the door, so any earlier trouble is old news
+    const fail = kind => { if (knocking.delete(conn)) { conn.close(); if (kind) trouble(kind); } };
+    knocking.set(conn, fail);
+    conn.on('open', () => { if (knocking.delete(conn)) opened(conn); });
+    conn.on('error', () => fail('blocked'));
+    later(NET.joinMs, () => fail()); // they may just have closed the page
+  };
+
+  const retry = () => later(NET.retryMs[Math.min(tries++, NET.retryMs.length - 1)], () => {
+    if (!peer || peer.destroyed) return start();
+    if (peer.disconnected) peer.reconnect(); // same code, so the friend's link keeps working
+  });
+  const nudge = () => { if (!dead && !document.hidden && peer?.disconnected && !peer.destroyed) peer.reconnect(); };
+
+  async function start() {
+    let Peer;
+    try { ({ Peer } = await import('peerjs')); } catch { if (!known) trouble('server'); return retry(); }
+    if (dead) return;
+    const me = peer = new Peer(NET.idPrefix + (host ? code : id), {
+      debug: 0,
+      ...(port ? { host: '127.0.0.1', port, path: '/', secure: false } : NET.server),
+      config: { iceServers: port ? [] : [...NET.iceServers, ...NET.relays] }, // always set, or PeerJS adds servers of its own
+    });
+    const slow = later(NET.serverMs, () => { if (me === peer && !me.open && !linked) trouble('server'); });
+    me.on('open', () => {
+      if (dead || me !== peer) return;
+      clearTimeout(slow);
+      tries = 0;
+      const first = !known;
+      known = true;
+      on.ready?.();
+      if (!host && first) callFriend();
+    });
+    me.on('connection', conn => (host && !dead ? welcome(conn) : conn.close()));
+    me.on('call', call => call.close());
+    me.on('disconnected', () => { if (!dead && me === peer && (host || !linked)) retry(); }); // only from the server: open links live on
+    me.on('error', e => {
+      if (dead || me !== peer) return;
+      if (e.type === 'browser-incompatible') return trouble('old');
+      if (e.type === 'peer-unavailable') {
+        if (!host) return trouble('expired');
+        for (const [conn, fail] of knocking) if (e.message.includes(conn.peer)) fail(); // that friend left before we were through
+        return;
+      }
+      if (e.type === 'webrtc') return trouble('blocked');
+      if (!linked) trouble('server'); // network, server-error, socket-error, socket-closed, unavailable-id...
+    });
+  }
+  const goodbye = () => { for (const c of conns) c.close(); }; // closing the tab: tell the friend now, not after a long silence
+  addEventListener('pagehide', goodbye);
+  document.addEventListener('visibilitychange', nudge);
+  addEventListener('online', nudge);
+  start();
+  return {
+    close() {
+      if (dead) return;
+      dead = true;
+      for (const t of timers) clearTimeout(t);
+      removeEventListener('pagehide', goodbye);
+      document.removeEventListener('visibilitychange', nudge);
+      removeEventListener('online', nudge);
+      setTimeout(() => peer?.destroy(), 1300); // after the last words have gone out
+    },
+  };
+}

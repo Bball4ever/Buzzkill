@@ -87,7 +87,7 @@ test('confirm move: see-through until confirmed', async ({ page }) => {
 
 test('setup choices', async ({ page }) => {
   await openMenu(page);
-  await expect(page.getByRole('button', { name: 'Play a Friend' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Play a Friend' })).toBeVisible();
   await press(page, 'Same Screen');
   for (const n of ['Mosquito', 'Ladybug', 'Pillbug']) await expect(page.getByRole('switch', { name: n })).toBeChecked();
   await page.getByRole('switch', { name: 'Ladybug' }).uncheck();

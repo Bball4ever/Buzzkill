@@ -59,9 +59,15 @@ export class Match {
     return true;
   }
   result() { return this.#end && { ...this.#end }; }
-  resign(color) {
-    if (this.#end || (color !== 'w' && color !== 'b')) return false;
+  // overrule: online, a resignation sent before the last moves arrived still counts. The session decides when.
+  resign(color, { overrule = false } = {}) {
+    if ((this.#end && !overrule) || (color !== 'w' && color !== 'b')) return false;
     this.#end = { winner: color === 'w' ? 'b' : 'w', reason: 'resign', by: color };
+    return true;
+  }
+  abandon(reason) { // nobody wins: 'lost' (the connection) or 'broken' (the two boards stopped matching)
+    if (this.#end || !['lost', 'broken'].includes(reason)) return false;
+    this.#end = { winner: null, reason };
     return true;
   }
   agreeDraw() {
