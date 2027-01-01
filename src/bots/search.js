@@ -1,6 +1,6 @@
 // Alpha-beta search that goes one move deeper at a time until its time or its budget of positions runs out.
 import { BOT } from '../config.js';
-import { CELLS, NEAR, PASS, colorOf, isPlacement, moveFrom, movePiece, moveTo } from '../rules/engine.js';
+import { CELLS, NEAR, PASS, colorOf, isPlacement, moveFrom, movePiece, moveTo, TYPES, typeOf } from '../rules/engine.js';
 import { evaluate, touching } from './evaluate.js';
 
 export const WIN = 1_000_000; // minus how many moves away it is
@@ -8,28 +8,45 @@ const SURE = WIN - 1000;
 const [EXACT, LOWER, UPPER] = [1, 2, 3];
 const LATE = 10; // moves after this many, in an ordered list, are first tried less deeply
 
+const posKey = (a, b) => (a >>> 0) * 2097152 + (b >>> 11);
+export function countSeen(seen) { // positions of the real game -> how often each came up
+  const times = new Map();
+  for (const [a, b] of seen) times.set(posKey(a, b), (times.get(posKey(a, b)) || 0) + 1);
+  return times;
+}
+
+// Could the side to move surround colour c's queen right away? Two ways to do it: fill her last open side,
+// or throw her into a gap that is already closed in on every side.
+function canTrap(e, c, replies) {
+  const q = e.cell[c * 14], sides = e.queenSides(c);
+  if (q < 0) return false;
+  let thrower = false;
+  for (let i = q * 8, f = i + 6; i < f; i++) { const t = e.top[NEAR[i]]; if (t >= 0 && colorOf[t] !== c && 'MP'.includes(TYPES[typeOf[t]])) thrower = true; }
+  if (sides < 5 && !thrower) return false;
+  const foe = 'wb'[1 - c];
+  for (const m of e.legalMoves(replies)) {
+    if (m === PASS || (sides < 5 && movePiece(m) !== c * 14)) continue;
+    e.play(m);
+    const won = e.result() === foe;
+    e.undo();
+    if (won) return true;
+  }
+  return false;
+}
+
 // A move that wins on the spot; otherwise the moves that don't lose by the next turn, if there are any;
 // otherwise at least the ones that don't lose right now.
 // Runs in full whatever the clock says, so no bot ever misses either.
-export function sift(e, moves) {
-  const me = e.side, winner = 'wb'[me], safe = [], later = [], replies = [];
+export function sift(e, moves, seen = []) {
+  const me = e.side, winner = 'wb'[me], times = countSeen(seen), safe = [], later = [], replies = [];
   for (const m of moves) {
     e.play(m);
-    const r = e.result();
-    const now = r !== null && r !== winner && r !== 'draw';
-    let lost = now;
-    if (r === winner) { e.undo(); return { win: m, moves: [m] }; }
-    if (!r && e.queenSides(me) === 5) { // one move fills at most one side
-      for (const reply of e.legalMoves(replies)) {
-        e.play(reply);
-        const after = e.result();
-        e.undo();
-        if (after !== null && after !== winner && after !== 'draw') { lost = true; break; }
-      }
-    }
+    const r = e.result(), draw = r === 'draw' || (!r && times.get(posKey(e.ha, e.hb)) >= 2); // a third visit ends the game
+    const now = !draw && r !== null && r !== winner, soon = !draw && !r && canTrap(e, me, replies);
     e.undo();
-    if (!lost) safe.push(m);
-    else if (!now) later.push(m);
+    if (r === winner) return { win: m, moves: [m] };
+    if (now) continue;
+    (soon ? later : safe).push(m);
   }
   return { win: null, moves: safe.length ? safe : later.length ? later : moves };
 }
@@ -49,11 +66,9 @@ export class Search {
     this.lists = [];
     this.nodes = 0;
     this.stopped = false;
-    this.times = new Map(); // positions of the real game -> how often
-    for (const [a, b] of seen) this.times.set(this.key(a, b), (this.times.get(this.key(a, b)) || 0) + 1);
+    this.times = countSeen(seen);
     this.path = [];
   }
-  key(a, b) { return (a >>> 0) * 2097152 + (b >>> 11); }
 
   // -> { move, score, depth, ranked: [{ move, score }] } over the given root moves
   run(rootMoves) {
@@ -61,7 +76,7 @@ export class Search {
     let order = rootMoves.map(move => ({ move, score: -Infinity })), done = { move: order[0].move, score: 0, depth: 0 };
     if (order.length === 1) return { ...done, ranked: order };
     for (let depth = 1; depth <= this.maxDepth && !this.stopped; depth++) {
-      let alpha = -Infinity, best = null;
+      let alpha = -Infinity, best = null, looked = 0;
       for (const item of order) {
         e.play(item.move);
         let s = best ? -this.look(depth - 1, -alpha - 1, -alpha, 1) : -this.look(depth - 1, -Infinity, Infinity, 1);
@@ -69,9 +84,14 @@ export class Search {
         e.undo();
         if (this.stopped) break;
         item.score = s;
+        looked++;
         if (!best || s > alpha) { best = item; alpha = s; }
       }
       // A half-finished depth still counts: its first move was the best one so far, and anything that beat it is better.
+      if (best && this.stopped && best.score < -SURE && looked < order.length) {
+        best = order[looked]; // out of time with everything tried so far losing: take the next, which at least isn't known to
+        best.score = 0;
+      }
       if (best) {
         done = { move: best.move, score: best.score, depth };
         order = [best, ...order.filter(x => x !== best)];
@@ -99,7 +119,7 @@ export class Search {
     if (++this.nodes >= this.budget || (!(this.nodes & 255) && this.now() >= this.deadline)) { this.stopped = true; return 0; }
     const r = e.result();
     if (r) return r === 'draw' ? 0 : (r === 'wb'[e.side] ? 1 : -1) * (WIN - ply);
-    const key = this.key(e.ha, e.hb);
+    const key = posKey(e.ha, e.hb);
     if ((this.times.get(key) || 0) >= 2 || this.path.includes(key)) return 0; // going round in circles
     if (depth <= 0) {
       if (this.alert && e.queenSides(1 - e.side) === 5 && this.winsNow(ply)) return WIN - ply - 1;

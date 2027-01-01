@@ -1,7 +1,7 @@
 name: Slow checks
 on:
   pull_request:
-    paths: ['src/rules/**', 'src/bots/**', 'tests/slow/**', 'vitest.slow.config.js', '.github/workflows/slow.yml']
+    paths: ['src/rules/**', 'src/bots/**', 'src/config.js', 'src/game/match.js', 'tests/slow/**', 'vitest.slow.config.js', '.github/workflows/slow.yml']
 permissions:
   contents: read
 concurrency:

@@ -18,7 +18,7 @@ export function think(match, { bot = BOTS[0], seed = 1, deadline = Infinity, nod
   const { engine: e, seen } = match.forBot();
   const all = e.legalMoves().slice(), random = seeded(seed ^ Math.imul(e.ply + 1, 0x9e3779b1));
   if (!all.length) return null;
-  const { win, moves } = sift(e, all);
+  const { win, moves } = sift(e, all, seen);
   let move = win ?? moves[0], info = { depth: 0, nodes: 0, score: 0 };
   if (win === null && moves.length > 1) {
     const plan = pickPlan(match.expansions, bot.openings ?? OPENINGS, seeded(seed)), fits = fromPlan(e, moves, plan);
