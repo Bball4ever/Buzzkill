@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { think } from '../../src/bots/brain.js';
 import { evaluate } from '../../src/bots/evaluate.js';
 import { Search, sift, WIN } from '../../src/bots/search.js';
-import { BOT } from '../../src/config.js';
+import { BOT, BOTS } from '../../src/config.js';
 import { Match } from '../../src/game/match.js';
 import { Engine } from '../../src/rules/engine.js';
 import { rng } from '../rules/helpers.js';
@@ -30,7 +30,7 @@ it('finds the same score as a plain search', () => {
   for (const [m, depth] of [...deep, ...wide]) {
     if (m.result()) continue;
     const { engine, seen } = m.forBot(), want = plain(engine, depth);
-    const got = new Search(engine, { seen, maxDepth: depth, late: Infinity }).run(engine.legalMoves().slice());
+    const got = new Search(engine, { seen, maxDepth: depth, late: Infinity, alert: false }).run(engine.legalMoves().slice());
     expect(got.score).toBe(want);
     if (Math.abs(want) > WIN - 100) ends++;
   }
@@ -58,7 +58,7 @@ it('stops when its time is up', () => {
 it('the same seed and budget always give the same move', () => {
   const m = randomMatch(5, 24), go = seed => think(m, { nodes: 800, seed }).move;
   expect(go(4)).toEqual(go(4));
-  const starts = new Set(Array.from({ length: 30 }, (_, seed) => think(new Match('MLP'), { nodes: 100, seed }).move.id));
+  const starts = new Set(Array.from({ length: 30 }, (_, seed) => think(new Match('MLP'), { bot: BOTS.at(-1), nodes: 100, seed }).move.id));
   expect(starts.size).toBeGreaterThan(3); // but games don't all begin alike
 });
 

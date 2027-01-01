@@ -24,7 +24,7 @@ export const CAMERA = {
 };
 export const INPUT = { tapSlop: 10 };
 export const MOTION = { maxMs: 800, baseMs: 260, stepMs: 110, hopHeight: 0.7, settleMs: 160 };
-export const UI = { passDelayMs: 900, toastMs: 3500 };
+export const UI = { passDelayMs: 900, toastMs: 3500, talkEvery: 3, talkMs: 4500 };
 export const BUG_NAMES = { Q: 'Queen', B: 'Beetle', S: 'Spider', G: 'Grasshopper', A: 'Ant', M: 'Mosquito', L: 'Ladybug', P: 'Pillbug' };
 export const BOT = {
   minThinkMs: 400, // never snap back faster than this
@@ -43,6 +43,49 @@ export const BOT = {
     chase: [0, 3, 0, 0, 0, 0, 0, 0], // cost per space between this bug and the enemy queen
   },
 };
+// The strongest balanced set found by playing hundreds of random sets against each other.
+const STRONG = {
+  queenSides: [0, 7, 78, 149, 313, 486, 639],
+  mobile: [22, 47, 11, 10, 47, 37, 14, 13],
+  hand: [0, 7, 7, 9, 19, 16, 10, 5],
+  covered: [0, 24, 3, 4, 34, 6, 8, 19],
+  onQueen: 296,
+  guard: 18,
+  nearQueen: [2, 63, 2, 6, 5, 50, 3, 6],
+  chase: [3, 17, 3, 1, 1, 4, 3, 4],
+};
+// Six opponents. Style comes from weights and openings, which replace the ones above piece by piece. Level comes
+// from thinking time, depth, and `slip`: how often a bot settles for any move scored within `margin` of its best.
+// Nobody sees anything you can't, and nobody ever passes up a win in front of them.
 export const BOTS = [
-  { id: 'bot', name: 'Bot', thinkMs: 1500, maxDepth: 20, weights: {} },
+  {
+    id: 'doug', name: 'Doug the Slug', level: 'Easiest', thinkMs: 300, maxDepth: 1, slip: { chance: 0.6, margin: 60 },
+    weights: {},
+    openings: ['SQA', 'GQA', 'BQS', 'GSQ', 'SGQ'],
+  },
+  {
+    id: 'ant', name: 'Auntie Ant', level: 'Easy', thinkMs: 600, maxDepth: 2, slip: { chance: 0.25, margin: 35 },
+    weights: { mobile: [20, 30, 12, 15, 80, 24, 18, 18], hand: [0, 26, 12, 15, 0, 24, 17, 17], nearQueen: [0, 0, 0, 0, 12, 0, 0, 0] },
+    openings: ['AQA', 'SQA', 'AQA', 'GQA'],
+  },
+  {
+    id: 'hops', name: 'Sir Hopsalot', level: 'Medium', thinkMs: 1000, maxDepth: 3, slip: { chance: 0.1, margin: 20 },
+    weights: { mobile: [20, 30, 12, 40, 40, 26, 20, 20], hand: [0, 26, 12, 4, 36, 24, 17, 17], nearQueen: [0, 0, 0, 45, 0, 0, 0, 0], chase: [0, 1, 0, 3, 0, 0, 0, 0] },
+    openings: ['GQG', 'GGQ', 'GQA', 'SQG'],
+  },
+  {
+    id: 'bailiff', name: 'Beetle Bailiff', level: 'Medium', thinkMs: 1500, maxDepth: 20, slip: { chance: 0, margin: 0 },
+    weights: { mobile: [20, 44, 12, 16, 40, 34, 20, 20], hand: [0, 20, 10, 13, 36, 22, 17, 17], onQueen: 320, nearQueen: [0, 40, 0, 0, 0, 20, 0, 0], chase: [0, 14, 0, 0, 0, 5, 0, 0] },
+    openings: ['BQB', 'SQB', 'BQA', 'GQB'],
+  },
+  {
+    id: 'warden', name: 'The Warden', level: 'Hard', thinkMs: 2000, maxDepth: 20, slip: { chance: 0, margin: 0 },
+    weights: { ...STRONG, mobile: [68, 105, 42, 42, 128, 87, 51, 51], hand: [0, 36, 27, 30, 75, 51, 36, 30], covered: [15, 60, 12, 12, 68, 24, 27, 36], onQueen: 180 },
+    openings: ['SQA', 'GQA', 'SGQ', 'LQA'],
+  },
+  {
+    id: 'mildred', name: 'Queen Mildred', level: 'Hardest', thinkMs: 4000, maxDepth: 20, slip: { chance: 0, margin: 0 },
+    weights: STRONG,
+    openings: ['SQA', 'GQA', 'SGQ', 'BQA', 'LQA', 'PQA', 'PSQ', 'MQA', 'GSQ'],
+  },
 ];

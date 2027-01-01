@@ -7,6 +7,9 @@ import { ask } from './dialog.js';
 import { el } from './dom.js';
 import { GameScreen } from './gameScreen.js';
 import { bugIcon } from './icons.js';
+import { LINES } from '../bots/lines.js';
+import { portrait } from './portraits.js';
+import { addResult, recordText } from './record.js';
 
 const button = (label, onclick, props = {}) => el('button', { type: 'button', onclick, ...props }, label);
 const toggle = (label, on, change, icon) => el('label', { class: 'switch' }, icon, el('span', {}, label), el('input', { type: 'checkbox', role: 'switch', checked: on, onchange: e => change(e.target.checked) }));
@@ -21,7 +24,8 @@ export class App {
     root.append(this.page);
     this.game = new GameScreen({
       root, stage, camera, board, settings,
-      hooks: { again: () => this.begin(), menu: () => this.showMenu(), settings: () => this.showSettings() },
+      hooks: { again: () => this.begin(), menu: () => this.showMenu(), settings: () => this.showSettings(),
+        ended: (end, players) => this.keepScore(end, players) },
     });
     attachInput(stage.engine.getRenderingCanvas(), camera, (x, y, pointer) => this.game.tapAt(x, y, pointer));
     const motion = () => { const on = settings.get('reducedMotion'); board.setReducedMotion(on); camera.setReducedMotion(on); };
@@ -37,17 +41,28 @@ export class App {
     this.show(
       el('h1', {}, 'Buzzkill'),
       el('p', {}, "Trap the other queen before they trap yours."),
-      el('div', { class: 'choices tall' }, button('Play a Bot', () => this.showSetup('bot'), { class: 'main' }), button('Same Screen', () => this.showSetup('same')), button('Settings', () => this.showSettings())));
+      el('div', { class: 'choices tall' }, button('Play a Bot', () => this.showBots(), { class: 'main' }), button('Same Screen', () => this.showSetup('same')), button('Settings', () => this.showSettings())));
+  }
+  showBots() {
+    this.show(
+      el('h1', {}, 'Pick an opponent'),
+      el('div', { class: 'bots' }, ...BOTS.map(b => el('button', { type: 'button', class: 'bot', onclick: () => { this.setup.bot = b.id; this.showSetup('bot'); } },
+        portrait(b.id),
+        el('span', { class: 'about' }, el('strong', {}, b.name), el('span', { class: 'level' }, b.level), el('span', { class: 'intro' }, LINES[b.id].intro), el('span', { class: 'record' }, recordText(b.id)))))),
+      el('div', { class: 'choices' }, button('Back', () => this.showMenu())));
+  }
+  keepScore(end, players) { // leaving a game early doesn't count; resigning does
+    const c = ['w', 'b'].find(x => players[x].kind === 'bot');
+    if (c) addResult(players[c].bot.id, !end.winner ? 'drawn' : end.winner === c ? 'lost' : 'won');
   }
   showSetup(mode) {
     const { setup } = this, [one, two] = this.seats(mode);
     this.mode = mode;
     this.show(
-      el('h1', {}, mode === 'bot' ? 'Play a Bot' : 'Same Screen'),
-      el('p', {}, mode === 'bot' ? 'You against the computer.' : 'Two players, one device.'),
+      mode === 'bot' ? el('div', { class: 'versus' }, portrait(this.bot.id), el('div', {}, el('h1', {}, this.bot.name), el('p', {}, `${this.bot.level}. ${recordText(this.bot.id)}.`))) : el('div', {}, el('h1', {}, 'Same Screen'), el('p', {}, 'Two players, one device.')),
       el('fieldset', {}, el('legend', {}, 'Extra bugs'), ...['M', 'L', 'P'].map(t => toggle(BUG_NAMES[t], setup.bugs[t], on => { setup.bugs[t] = on; }, bugIcon(t, 'w')))),
       pick('Who plays White? White goes first.', 'white', [['random', 'Random'], ['1', one], ['2', two]], setup.white, v => { setup.white = v; }),
-      el('div', { class: 'choices' }, button('Back', () => this.showMenu()), button('Start game', () => this.begin(), { class: 'main' })));
+      el('div', { class: 'choices' }, button('Back', () => (mode === 'bot' ? this.showBots() : this.showMenu())), button('Start game', () => this.begin(), { class: 'main' })));
   }
   get bot() { return BOTS.find(b => b.id === this.setup.bot); }
   seats(mode) { return mode === 'bot' ? ['You', this.bot.name] : ['Player 1', 'Player 2']; }
