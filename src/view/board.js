@@ -63,6 +63,13 @@ export function createBoard(stage) {
   };
   const settle = p => { const w = at(p); p.mesh.position.set(w.x, w.y + (lifted === p.mesh.name ? VIEW.liftHeight : 0), w.z); };
 
+  function onPage(x, y, z) { // where a point on the table is on the page
+    const e = stage.engine, box = e.getRenderingCanvas().getBoundingClientRect();
+    scene.activeCamera.getViewMatrix(true);
+    scene.updateTransformMatrix(true);
+    const p = Vector3.Project(new Vector3(x, y, z), Matrix.Identity(), scene.getTransformMatrix(), scene.activeCamera.viewport.toGlobal(box.width, box.height));
+    return { x: box.left + p.x, y: box.top + p.y };
+  }
   // Position along a path at time t (0..1). Rises before going sideways and drops only after.
   function along(path, t) {
     const pts = path.cells.map(at), n = pts.length - 1;
@@ -195,21 +202,26 @@ export function createBoard(stage) {
       const k = -ray.origin.y / ray.direction.y, c = worldToHex(ray.origin.x + ray.direction.x * k, ray.origin.z + ray.direction.z * k);
       return cellKey(c.q, c.r);
     },
+    // Page positions of a cell's six corners, flat on the table.
+    outline(cell) {
+      const [q, r] = cell.split(',').map(Number), w = hexToWorld(q, r);
+      return Array.from({ length: 6 }, (_, i) => onPage(w.x + Math.sin(i * Math.PI / 3), 0, w.z + Math.cos(i * Math.PI / 3)));
+    },
     // Page position of the middle of a cell's upper face.
     screenPoint(cell) {
-      const [q, r] = cell.split(',').map(Number), w = hexToWorld(q, r), e = stage.engine, box = e.getRenderingCanvas().getBoundingClientRect();
-      scene.activeCamera.getViewMatrix(true);
-      scene.updateTransformMatrix(true);
-      const p = Vector3.Project(new Vector3(w.x, (heights.get(cell) || 0) * H, w.z), Matrix.Identity(), scene.getTransformMatrix(), scene.activeCamera.viewport.toGlobal(box.width, box.height));
-      return { x: box.left + p.x, y: box.top + p.y };
+      const [q, r] = cell.split(',').map(Number), w = hexToWorld(q, r);
+      return onPage(w.x, (heights.get(cell) || 0) * H, w.z);
     },
     cornersOf(q, r, pad) { const w = hexToWorld(q, r); return [[pad, 0], [-pad, 0], [0, pad], [0, -pad]].map(([dx, dz]) => ({ x: w.x + dx, z: w.z + dz, y: H })); },
-    // Corners the camera should keep in view, stack heights included.
+    // Points the camera should keep in view: a ring on the table around every bug, and the top of every stack.
     corners(pad) {
       const out = [];
       for (const [cell, h] of heights.size ? heights : [['0,0', 0]]) {
-        const [q, r] = cell.split(',').map(Number), w = hexToWorld(q, r);
-        for (const [dx, dz] of [[pad, 0], [-pad, 0], [0, pad], [0, -pad]]) out.push({ x: w.x + dx, z: w.z + dz, y: h * H });
+        const [q, r] = cell.split(',').map(Number), { x, z } = hexToWorld(q, r);
+        for (let i = 0; i < 8; i++) {
+          const dx = Math.cos(i * Math.PI / 4), dz = Math.sin(i * Math.PI / 4);
+          out.push({ x: x + dx * pad, z: z + dz * pad, y: 0 }, { x: x + dx, z: z + dz, y: h * H });
+        }
       }
       return out;
     },
