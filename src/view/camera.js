@@ -13,7 +13,7 @@ export function createCamera(stage) {
   cam.minZ = 0.5;
   cam.maxZ = 500;
   cam.lowerBetaLimit = null;
-  let ease = null, held = false;
+  let ease = null, held = false, reduced = false;
   const size = () => ({ w: engine.getRenderingCanvas().clientWidth || 1, h: engine.getRenderingCanvas().clientHeight || 1 });
 
   // Directions on the table for "right" and "up the screen".
@@ -53,7 +53,7 @@ export function createCamera(stage) {
     stage.draw();
   };
   function goTo(goal, instant) {
-    if (instant) { ease = null; return apply(goal.x, goal.z, goal.radius); }
+    if (instant || reduced) { ease = null; return apply(goal.x, goal.z, goal.radius); }
     ease = { from: { x: cam.target.x, z: cam.target.z, radius: cam.radius }, goal, start: performance.now() };
   }
   stage.onTick(now => {
@@ -66,6 +66,7 @@ export function createCamera(stage) {
   return {
     cam,
     get easing() { return !!ease; },
+    setReducedMotion(on) { reduced = on; },
     hold(on) { held = on; if (on) ease = null; }, // the player's hand is on the view
     turn(dx, dy) {
       cam.alpha -= dx * CAMERA.turnSpeed;

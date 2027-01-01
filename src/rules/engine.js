@@ -209,6 +209,13 @@ export class Engine {
     const h = this.height, n = k * 8;
     return h[NEAR[n]] > 0 && h[NEAR[n + 1]] > 0 && h[NEAR[n + 2]] > 0 && h[NEAR[n + 3]] > 0 && h[NEAR[n + 4]] > 0 && h[NEAR[n + 5]] > 0;
   }
+  queenSides(c) { // filled sides of colour c's queen, -1 while she is in hand
+    const k = this.cell[c * 14];
+    if (k < 0) return -1;
+    let n = 0;
+    for (let i = k * 8, e = i + 6; i < e; i++) if (this.height[NEAR[i]]) n++;
+    return n;
+  }
   result() {
     const w = this.surrounded(0), b = this.surrounded(1);
     return w && b ? 'draw' : w ? 'b' : b ? 'w' : null;

@@ -1,0 +1,68 @@
+// Moves between the menu, game setup and the game.
+import { EXPANSIONS } from '../rules/notation.js';
+import { BUG_NAMES } from '../config.js';
+import { localPlayer } from '../players/local.js';
+import { attachInput } from '../view/input.js';
+import { ask } from './dialog.js';
+import { el } from './dom.js';
+import { GameScreen } from './gameScreen.js';
+import { bugIcon } from './icons.js';
+
+const button = (label, onclick, props = {}) => el('button', { type: 'button', onclick, ...props }, label);
+const toggle = (label, on, change, icon) => el('label', { class: 'switch' }, icon, el('span', {}, label), el('input', { type: 'checkbox', role: 'switch', checked: on, onchange: e => change(e.target.checked) }));
+const pick = (label, name, options, value, change) => el('fieldset', {}, el('legend', {}, label),
+  el('div', { class: 'options' }, ...options.map(([v, text]) => el('label', {}, el('input', { type: 'radio', name, value: v, checked: v === value, onchange: () => change(v) }), el('span', {}, text)))));
+
+export class App {
+  constructor({ root, stage, camera, board, settings }) {
+    Object.assign(this, { board, camera, settings });
+    this.setup = { bugs: { M: true, L: true, P: true }, white: 'random' }; // remembered while the page is open
+    this.page = el('main', { class: 'page' });
+    root.append(this.page);
+    this.game = new GameScreen({
+      root, stage, camera, board, settings,
+      hooks: { again: () => this.begin(), menu: () => this.showMenu(), settings: () => this.showSettings() },
+    });
+    attachInput(stage.engine.getRenderingCanvas(), camera, (x, y, pointer) => this.game.tapAt(x, y, pointer));
+    const motion = () => { const on = settings.get('reducedMotion'); board.setReducedMotion(on); camera.setReducedMotion(on); };
+    settings.onChange(key => { motion(); if (key === 'confirm') this.game.clearSelection(); });
+    motion();
+  }
+  show(...kids) {
+    this.page.replaceChildren(el('div', { class: 'panel' }, ...kids));
+    this.page.hidden = false;
+  }
+  showMenu() {
+    this.game.stop();
+    this.show(
+      el('h1', {}, 'Buzzkill'),
+      el('p', {}, "Trap the other queen before they trap yours."),
+      el('div', { class: 'choices tall' }, button('Same Screen', () => this.showSetup(), { class: 'main' }), button('Settings', () => this.showSettings())));
+  }
+  showSetup() {
+    const { setup } = this;
+    this.show(
+      el('h1', {}, 'Same Screen'),
+      el('p', {}, 'Two players, one device.'),
+      el('fieldset', {}, el('legend', {}, 'Extra bugs'), ...['M', 'L', 'P'].map(t => toggle(BUG_NAMES[t], setup.bugs[t], on => { setup.bugs[t] = on; }, bugIcon(t, 'w')))),
+      pick('Who plays White? White goes first.', 'white', [['random', 'Random'], ['1', 'Player 1'], ['2', 'Player 2']], setup.white, v => { setup.white = v; }),
+      el('div', { class: 'choices' }, button('Back', () => this.showMenu()), button('Start game', () => this.begin(), { class: 'main' })));
+  }
+  begin() { // also "Play again": same choices, and a random colour is drawn afresh
+    const { setup } = this, first = setup.white === 'random' ? (Math.random() < 0.5 ? '1' : '2') : setup.white;
+    this.startSameScreen({ expansions: EXPANSIONS.find(x => x === ['M', 'L', 'P'].filter(t => setup.bugs[t]).join('')), names: first === '1' ? { w: 'Player 1', b: 'Player 2' } : { w: 'Player 2', b: 'Player 1' } });
+  }
+  startSameScreen({ names = { w: 'Player 1', b: 'Player 2' }, ...rest }) {
+    this.page.hidden = true;
+    this.game.start({ ...rest, names, players: { w: localPlayer(), b: localPlayer() } });
+  }
+  showSettings() {
+    const { settings } = this, flip = (label, key) => toggle(label, settings.get(key) ?? matchMedia('(pointer: coarse)').matches, on => settings.set(key, on));
+    return ask({
+      title: 'Settings',
+      body: el('div', {}, flip('Sound', 'sound'), flip('Confirm each move', 'confirm'), flip('Reduced motion', 'reducedMotion'),
+        pick('Graphics', 'graphics', [['high', 'High'], ['low', 'Low']], settings.get('graphics'), v => settings.set('graphics', v))),
+      buttons: [{ label: 'Done', value: true, main: true }],
+    });
+  }
+}

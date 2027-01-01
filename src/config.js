@@ -5,7 +5,8 @@ export const VIEW = {
   colors: { w: '#f3e6c8', b: '#34363c', background: '#2a1a12' },
   bugs: { Q: '#f2b21b', B: '#8f4fc9', S: '#a8622d', G: '#4fae3a', A: '#2f7fe0', M: '#98a1ab', L: '#dc3328', P: '#14a79b' },
   limbs: { w: '#4a3a2c', b: '#d9d2c4' }, // legs contrast with the tile
-  mark: { walk: '#5dffa0', throw: '#ff4fb0', alpha: 0.78, lift: 0.03 },
+  mark: { walk: '#5dffa0', throw: '#ff4fb0', ring: '#ff3b30', alpha: 0.78, lift: 0.03 },
+  ghost: 0.55,
   liftHeight: 0.45,
   shadowMap: 1024,
   table: 90,

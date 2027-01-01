@@ -46,6 +46,10 @@ export function tileMesh(scene) {
   }
   return build('tile', scene, rings);
 }
+export function ringMark(scene) { // a hex outline, for the trapped queen
+  const outer = outline(1.02, 0.22), inner = outline(0.82, 0.18);
+  return build('ring', scene, [{ pts: outer, y: 0 }, { pts: outer, y: 0.12 }, { pts: inner, y: 0.12 }, { pts: inner, y: 0 }], false);
+}
 const flat = pts => [{ pts, y: 0 }, { pts, y: 0.02 }];
 export const walkMark = scene => build('walk', scene, flat(outline(0.78, 0.18)));
 export function throwMark(scene) { // a six-pointed star

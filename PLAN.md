@@ -10,6 +10,7 @@ A 3D browser version of the board game Hive. Surround the other player's queen b
 
 - Step 1: Vite project, CI, Pages deploy, both rules engines, move text, and `match.js`.
 - Step 2: the 3D table, eight bugs, camera, move paths, and Same Screen play by tapping.
+- Step 3: menus, setup, trays, messages, Confirm Move, resigning, winner screen, saved settings.
 
 ## 1. Decisions already made
 
@@ -136,7 +137,7 @@ src/
 
 **If unsure:** readable beats pretty.
 
-### Step 3: Menus and game flow
+### Step 3: Menus and game flow (done)
 **This step adds** a complete game from main menu to winner.
 
 - Main menu: Play a Bot, Play a Friend, Same Screen, Settings. Hide Play a Friend until step 6.

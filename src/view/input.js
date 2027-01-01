@@ -50,7 +50,7 @@ export function attachInput(canvas, camera, onTap) {
   function lift(e, ok) {
     if (!down.delete(e.pointerId)) return;
     if (!down.size) camera.hold(false);
-    if (ok && tap && !many) onTap(e.clientX, e.clientY);
+    if (ok && tap && !many) onTap(e.clientX, e.clientY, e.pointerType);
     tap = null;
   }
   for (const [k, f] of Object.entries(on)) canvas.addEventListener(k, f, { passive: false });

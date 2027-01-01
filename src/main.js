@@ -1,31 +1,40 @@
 import './style.css';
 import { Match } from './game/match.js';
+import { localPlayer } from './players/local.js';
+import { App } from './ui/app.js';
 import { el } from './ui/dom.js';
-import { GameScreen } from './ui/gameScreen.js';
+import { createSettings } from './ui/settings.js';
 import { createBoard } from './view/board.js';
 import { createCamera } from './view/camera.js';
 import { createStage } from './view/scene.js';
 
-const app = document.getElementById('app');
+const root = document.getElementById('app');
 const canvas = el('canvas', { 'aria-label': 'Game table' });
-app.append(canvas);
+root.append(canvas);
 const stage = createStage(canvas), camera = createCamera(stage), board = createBoard(stage);
-const game = new GameScreen(app, stage, camera, board);
-game.newGame();
+const app = new App({ root, stage, camera, board, settings: createSettings() });
+app.showMenu();
 
 if (new URLSearchParams(location.search).has('test')) {
   // For browser tests: read what is on screen, and load a saved game (every move in it is still checked).
+  const { game } = app;
   window.buzzkill = {
     marks: board.marksShown,
     pieces: board.piecesShown,
     lifted: board.liftedShown,
+    ghost: board.ghostShown,
     screenPoint: board.screenPoint,
     cellAt: board.cellAt,
-    moves: () => game.match.moves(),
-    text: () => game.match.toText(),
-    result: () => game.match.result(),
+    moves: () => game.match?.moves() ?? null,
+    text: () => game.match?.toText() ?? null,
+    result: () => game.match?.result() ?? null,
     settled: () => !game.busy && !board.moving && !camera.easing,
     camera: () => ({ alpha: camera.cam.alpha, beta: camera.cam.beta, radius: camera.cam.radius, x: camera.cam.target.x, z: camera.cam.target.z, y: camera.cam.position.y }),
-    load(text) { const m = Match.fromText(text); if (m) game.newGame(m); return !!m; },
+    load(text) { const match = Match.fromText(text); if (match) app.startSameScreen({ match }); return !!match; },
+    // Swap in a player who can be made to answer whenever the test likes, even after the game is gone.
+    slowPlayer() {
+      const late = { kind: 'bot', turn() {}, stop() {}, start(color, submit) { window.buzzkill.answer = submit; } };
+      game.start({ expansions: 'MLP', players: { w: late, b: localPlayer() }, names: { w: 'Late', b: 'Player' } });
+    },
   };
 }
