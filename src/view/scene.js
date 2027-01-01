@@ -79,7 +79,7 @@ export function createStage(canvas) {
   let dirty = 4;
   const stage = {
     engine, scene, shadows, sun, table,
-    draw() { dirty = Math.max(dirty, 3); },
+    draw() { dirty = Math.max(dirty, 1); },
     onTick(f) { tickers.add(f); return () => tickers.delete(f); },
     follow(x, z) { // the group can wander, so the table and sun go with it
       sun.position.set(x - 22, 44, z + 13);
