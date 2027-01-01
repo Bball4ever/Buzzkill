@@ -1,44 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { GAME, expectClean, hook, isPhone, playMove, settled, startGame, watchErrors } from './helpers.js';
-
-const WAIT = { timeout: 30_000 };
-const press = (page, name) => page.getByRole('button', { name, exact: true }).click();
-const H = '0'.repeat(16);
-const extra = [];
-test.afterEach(async () => { while (extra.length) await extra.pop().close(); });
-
-// Another person: a browser of their own, and the other size of screen.
-async function person(browser, page) {
-  const b = await browser.browserType().launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
-  extra.push(b);
-  const phone = !isPhone(page);
-  return (await b.newContext({ baseURL: 'http://localhost:4173/Buzzkill/', ...(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 800 } }) })).newPage();
-}
-async function invite(page, { name = 'Hana', white = 'You', port = 9100 } = {}) {
-  await page.goto(`./?test&net=${port}`);
-  await press(page, 'Play a Friend');
-  await page.getByLabel('Your name').fill(name);
-  await page.getByRole('radio', { name: white }).check();
-  await press(page, 'Make a link');
-  return page.getByLabel('Game link').inputValue();
-}
-async function join(page, link, name = 'Finn') {
-  await page.goto(link);
-  await page.getByLabel('Your name').fill(name);
-  await press(page, 'Join');
-}
-async function meet(browser, page, names = {}) {
-  const friend = await person(browser, page), outside = [];
-  for (const p of [page, friend]) for (const e of ['request', 'websocket']) p.on(e, r => { if (!/^(data|blob):/.test(r.url()) && !['localhost', '127.0.0.1'].includes(new URL(r.url()).hostname)) outside.push(r.url()); });
-  const link = await invite(page, { name: names.host });
-  await expect(page.getByText('Waiting for your friend')).toBeVisible(WAIT);
-  await join(friend, link, names.friend);
-  for (const p of [page, friend]) { await expect(p.locator('.hud')).toBeVisible(WAIT); await settled(p); }
-  return { friend, link, outside };
-}
-const sameBoards = async (a, b, moves) => {
-  for (const p of [a, b]) { await expect.poll(() => hook(p, 'text'), WAIT).toBe(`1|MLP|${moves.join(';')}|`); await settled(p); }
-};
+import { H, WAIT, invite, join, meet, person, press, sameBoards } from './friends.js';
+import { GAME, expectClean, hook, playMove, settled, startGame, watchErrors } from './helpers.js';
 
 test('two people in two browsers play a whole game', async ({ browser, page }) => {
   const errors = watchErrors(page), { friend, outside } = await meet(browser, page), friendErrors = watchErrors(friend);
@@ -93,8 +55,7 @@ test('a friend who closes their browser is noticed', async ({ browser, page }) =
   const { friend } = await meet(browser, page);
   await playMove(page, GAME[0]);
   await friend.close();
-  await expect(page.getByRole('heading', { name: 'Game stopped' })).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByText('Finn left, or the connection dropped')).toBeVisible();
+  await expect(page.getByText('Finn is disconnected. Waiting for them to come back...')).toBeVisible({ timeout: 10_000 });
 });
 
 test('clear messages when it does not work out', async ({ browser, page }) => {
@@ -103,8 +64,8 @@ test('clear messages when it does not work out', async ({ browser, page }) => {
   // A friend on another version of the game: both are told.
   const other = await person(browser, page);
   await other.route('**/assets/index-*.js', async route => {
-    const r = await route.fetch(), body = await r.text(), changed = body.replace(/version:\s*([`"'])1\1/, 'version:"0"');
-    expect(changed).not.toBe(body);
+    const r = await route.fetch(), body = await r.text(), changed = body.replace(/version:\s*([`"'])\d+\1/, 'version:"0"');
+    expect(changed === body).toBe(false);
     await route.fulfill({ response: r, body: changed, headers: { ...r.headers(), 'cache-control': 'no-store' } });
   });
   await join(other, link);

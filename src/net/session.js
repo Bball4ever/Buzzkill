@@ -1,27 +1,61 @@
 // The talk between two players: who is allowed in, whose move it is, and what to do when something doesn't add up.
 // Knows nothing about how messages travel. A link is { send(text), close(), onMessage, onClose }.
+// Lines drop. The game, its round and its seats live here and outlast any one link.
 import { NET } from '../config.js';
 import { Match } from '../game/match.js';
 import { gameText, parseGame } from '../rules/notation.js';
 import { cleanName, parseMessage, writeMessage } from './protocol.js';
 
 const other = c => (c === 'w' ? 'b' : 'w');
+const isPass = m => m === 'pass';
+const real = moves => moves.filter(m => !isPass(m)); // passes are forced, so the real moves say it all
+const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+const NEW_GAME = { mends: 0, resignedAt: null, offer: null, answered: null, nextOffer: 0, wish: false, over: null };
 
 export class Session {
-  // on: { start({ expansions, mine, name, round }), full(), version(), lost(why) }. why: 'gone' | 'junk'
-  constructor({ host, name, key, setup = null, on }) {
+  // on: { start(game), full(), version(), lost(why), away(), back(), save(),
+  //       offer(open), declined(), rematch(), left(), chat(id) }. All optional but start.
+  // saved: what snapshot() gave, to pick up an old game. Then call resume() once `on` is ready for it.
+  constructor({ host, name, key, setup = null, on, saved = null }) {
     Object.assign(this, { host, name, key, setup, on });
     this.doors = new Set(); // links that haven't said a proper hello yet
     this.link = null;
     this.friend = null; // { name, key }
     this.round = 0;
+    this.score = { mine: 0, theirs: 0 }; // from the rounds before this one
     this.table = null; // the remote player in the game on screen, see players/remote.js
-    this.closed = false;
+    this.heard = Date.now(); // when the friend last said anything
+    this.closed = this.banned = false;
+    this.newGame();
+    this.saved = saved;
   }
+  newGame() {
+    clearTimeout(this.resuming?.timer);
+    clearTimeout(this.mending?.timer);
+    Object.assign(this, NEW_GAME, { waiting: false, queue: [], agreed: 0, mending: null, resuming: null, theirOffer: null, theirWish: false, friendLeft: false });
+  }
+  // Everything needed to carry on after a refresh.
+  snapshot() {
+    const { host, key, name, friend, round, setup, hostColor, expansions, score, heard, table } = this;
+    const game = Object.fromEntries(Object.keys(NEW_GAME).map(k => [k, this[k]]));
+    const match = table?.match, end = match?.result();
+    return { host, key, name, friend, round, setup, hostColor, expansions, score, heard, game, text: match ? gameText(match.expansions, match.history) : null, end: end && (end.by || !['queen', 'bothQueens', 'repetition'].includes(end.reason)) ? end : null };
+  }
+  resume() {
+    const { friend, round, hostColor, expansions, score, heard, game, match } = this.saved;
+    Object.assign(this, { friend, round, hostColor, expansions, score, heard }, game);
+    this.saved = null;
+    // The friend's last move vouched for everything before it, so nobody can wind the game back past that.
+    const theirs = this.host ? other(hostColor) : hostColor;
+    this.agreed = match.history.findLastIndex((m, i) => !isPass(m) && (i % 2 ? 'b' : 'w') === theirs) + 1;
+    this.on.start({ expansions, mine: other(theirs), name: friend.name, round, match });
+    this.on.away?.();
+  }
+  save() { if (!this.closed) this.on.save?.(); }
 
   // --- getting in ---
   knock(link) {
-    if (this.closed || this.doors.size >= NET.doors) return link.close();
+    if (this.closed || this.banned || this.doors.size >= NET.doors) return link.close();
     this.doors.add(link);
     Object.assign(link, { strikes: 0, tokens: NET.rate.burst, filled: Date.now() });
     link.timer = setTimeout(() => this.giveUp(link), NET.helloMs);
@@ -47,24 +81,33 @@ export class Session {
     }
     this.leaveDoor(link, false);
     const old = this.link;
+    clearTimeout(old?.timer);
     this.link = link;
     old?.close();
     this.friend = { name: cleanName(m.name), key: m.key };
     clearInterval(this.pinger);
+    this.cutFor = Date.now() - this.heard;
     this.heard = Date.now();
     this.pinger = setInterval(() => {
       if (Date.now() - this.heard > NET.silentMs) return this.drop('gone');
       this.send('ping');
     }, NET.pingMs);
-    if (this.round) return;
-    if (this.host) this.begin({ ...this.setup, round: 1 });
-    else link.timer = setTimeout(() => this.drop('gone'), NET.helloMs); // said hello, but never set up a game
+    if (this.over) return this.tellOver();
+    if (!this.host) link.timer = setTimeout(() => this.drop('gone'), NET.helloMs); // until the host sets up the game
+    else if (!this.round) this.begin({ ...this.setup, round: 1 });
+    else {
+      this.sendSetup(true);
+      this.startResume();
+    }
   }
+  sendSetup(resume) { this.send('setup', { expansions: this.expansions, hostColor: this.hostColor, round: this.round, resume }); }
   begin({ expansions, hostColor, round }) {
-    this.round = round;
-    clearTimeout(this.link.timer);
-    if (this.host) this.send('setup', { expansions, hostColor, round });
-    this.on.start?.({ expansions, mine: this.host ? hostColor : other(hostColor), name: this.friend.name, round });
+    if (round > 1) this.score = this.total;
+    this.newGame();
+    Object.assign(this, { round, expansions, hostColor });
+    this.on.start({ expansions, mine: this.host ? hostColor : other(hostColor), name: this.friend.name, round });
+    this.save();
+    if (this.host) this.sendSetup(false);
   }
 
   // --- messages ---
@@ -78,12 +121,12 @@ export class Session {
     link.tokens--;
     const m = parseMessage(raw);
     if (!m) return this.strike(link);
-    if (m.type === 'full' && !this.host && !this.round) { this.close(); return this.on.full?.(); }
+    if (m.type === 'full' && !this.host && !link.ready) { this.close(); return this.on.full?.(); }
     if (link !== this.link) return this.atDoor(link, m);
     this.heard = now;
-    const handler = { setup: 'onSetup', move: 'onMove', resign: 'onResign', sync: 'onSync' }[m.type];
+    const handler = { setup: 'onSetup', move: 'onMove', resign: 'onResign', sync: 'onSync', drawOffer: 'onDrawOffer', drawAnswer: 'onDrawAnswer', rematch: 'onRematch', over: 'onOver', chat: 'onChat', ping: 'save' }[m.type];
     if (handler) this[handler](m);
-    else if (m.type === 'hello' || m.type === 'full') this.strike(link); // too late for those
+    else this.strike(link); // hello and full come too late now
   }
   strike(link = this.link) {
     if (!link || ++link.strikes < NET.maxStrikes) return;
@@ -91,18 +134,23 @@ export class Session {
     else this.giveUp(link);
   }
   onSetup(m) {
-    if (this.host || this.round) return this.strike();
-    this.begin(m);
+    if (this.host) return this.strike();
+    if (this.over) return; // ours is on its way to them
+    this.link.ready = true;
+    clearTimeout(this.link.timer);
+    if (m.round === this.round) { if (!m.resume) return this.strike(); }
+    else if (!this.round || (m.round === this.round + 1 && this.wish && this.result && m.hostColor !== this.hostColor && m.expansions === this.expansions)) this.begin(m);
+    else return this.strike();
+    if (m.resume) this.startResume();
   }
 
   // --- a game ---
-  seat(table) { // the remote player sits down: { match, color, submit, control }
-    Object.assign(this, { table, waiting: false, queue: [], agreed: 0, mends: 0, mending: null, resignedAt: null });
-  }
-  unseat(table) {
-    if (this.table !== table) return;
-    this.stopMending();
-    this.table = null;
+  seat(table) { this.table = table; } // the remote player sits down: { match, color, submit, control }
+  unseat(table) { if (this.table === table) this.table = null; }
+  get result() { return this.table?.match.result() ?? null; }
+  get total() { // rounds won, this one included
+    const { winner } = this.result ?? {}, { mine, theirs } = this.score;
+    return { mine: mine + (winner === other(this.table?.color) ? 1 : 0), theirs: theirs + (winner === this.table?.color ? 1 : 0) };
   }
   // Which move number may come from them now? null when it is our turn.
   get expected() {
@@ -114,7 +162,7 @@ export class Session {
   onMove(m) {
     const t = this.table;
     if (m.round > this.round) return this.strike();
-    if (!t || m.round < this.round || t.match.result() || this.mending) return; // late, no harm done
+    if (!t || m.round < this.round || this.result || this.mending || this.resuming) return; // late, no harm done
     if (m.n !== this.expected || this.queue.length >= NET.queue) {
       if (t.match.history[m.n] !== m.move) this.strike(); // the same move twice is harmless
       return;
@@ -124,71 +172,81 @@ export class Session {
   }
   theirTurn() { this.waiting = true; this.pump(); }
   pump() {
-    if (!this.queue.length) return this.settle();
-    if (!this.waiting || this.mending) return;
+    if (!this.waiting || this.mending || this.resuming || !this.queue.length) return;
     const { move, hash, n } = this.queue.shift(), { match, submit } = this.table;
+    this.waiting = false;
     if (n !== match.ply || !submit(move)) { // illegal here. Cheating, or our boards differ
+      this.waiting = true;
       this.queue = [];
       this.strike();
-      return this.link ? this.mend() : this.settle();
+      if (this.link) this.mend('mend');
+      return;
     }
-    this.waiting = false;
     if (match.hash === hash) this.agreed = match.ply; // vouches for everything before it too
     else {
       this.strike();
-      if (this.link) this.mend();
+      if (this.link) this.mend('mend');
     }
-    this.settle();
   }
-  // The line is gone. Moves that already reached us still count (a hidden tab may not have drawn them yet), then it's over.
-  settle() { if (!this.link && !this.queue.length) this.table?.control.end('lost'); }
-  ourMove(move, match) {
-    this.send('move', { round: this.round, n: match.ply - 1, move, hash: match.hash });
+  moved(text, match) { // any move on our board, theirs and passes included
+    const byThem = (match.ply % 2 ? 'w' : 'b') === this.table.color; // after the move, so odd means White just played
+    if (!isPass(text)) {
+      if (byThem && this.offer) { this.offer = null; this.on.declined?.(); } // playing on is a no
+      if (!byThem) this.closeTheirOffer();
+    }
+    this.save(); // before telling them, so a refresh can't forget what they already know
+    if (!byThem && !isPass(text)) this.send('move', { round: this.round, n: match.ply - 1, move: text, hash: match.hash });
+    this.showOffer();
   }
   ended(end, match) {
     this.stopMending(); // or a late sync would bring the game back to life
     this.queue = [];
-    if (end.reason !== 'resign' || end.by === this.table.color) return;
-    this.resignedAt = match.ply;
-    this.send('resign', { round: this.round, n: match.ply });
+    this.closeTheirOffer();
+    const mine = end.reason === 'resign' && end.by !== this.table.color;
+    if (mine) this.resignedAt ??= match.ply;
+    this.save();
+    if (mine) this.send('resign', { round: this.round, n: this.resignedAt });
   }
+  end(reason, by) { this.table?.control.end({ reason, by }); } // overrules what was there: only call it when that is right
   // Messages can cross. Both sides settle it the same way: the earliest resignation counts, White's on a tie,
   // and it beats anything played after it.
   onResign(m) {
-    const t = this.table;
+    const t = this.table, end = this.result;
     if (m.round > this.round) return this.strike();
     if (!t || m.round < this.round) return;
-    const end = t.match.result();
     if (end?.reason === 'resign') {
       if (end.by === t.color || m.n > this.resignedAt || (m.n === this.resignedAt && t.color === 'b')) return;
-    } else if (end && (m.n >= t.match.ply || ['lost', 'broken'].includes(end.reason))) return;
-    t.control.resign(t.color);
+    } else if (end && (m.n >= t.match.ply || ['agreed', 'left', 'lost', 'broken'].includes(end.reason))) return;
+    this.end('resign', t.color);
   }
 
   // --- boards that differ: both send their whole game, and both go back to the part that matches ---
-  sendGame(reply) {
+  sendGame(why) {
     const { match } = this.table;
-    this.send('sync', { round: this.round, text: gameText(match.expansions, match.history), hash: match.hash, reply });
+    this.send('sync', { round: this.round, text: gameText(match.expansions, match.history), hash: match.hash, why });
   }
-  mend(reply = false) {
+  mend(why) {
     const { match, control } = this.table;
     this.queue = [];
     this.mending = { moves: [...match.history], hash: match.hash, timer: setTimeout(() => this.broken(), NET.mendMs) };
     control.freeze(true);
-    this.sendGame(reply);
+    this.sendGame(why);
   }
   onSync(m) {
     const t = this.table;
+    if (this.over) return;
     if (!t || m.round !== this.round) return this.strike();
-    if (t.match.result()) return;
-    const theirs = parseGame(m.text), same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+    const theirs = parseGame(m.text);
+    if (theirs.expansions !== t.match.expansions) return this.strike();
+    if (m.why === 'resume') return this.resuming ? this.finishResume(theirs.moves) : this.strike();
+    if (this.result || this.resuming) return;
     if (!this.mending) {
-      if (m.reply) return this.strike(); // we never asked
+      if (m.why === 'reply') return this.strike(); // we never asked
       if (m.hash === t.match.hash && same(theirs.moves, t.match.history)) { // nothing is wrong here: say so
-        this.sendGame(true);
+        this.sendGame('reply');
         return this.strike();
       }
-      this.mend(true);
+      this.mend('reply');
     }
     const { moves, hash } = this.mending;
     this.stopMending();
@@ -199,13 +257,18 @@ export class Session {
     }
     let n = 0;
     while (n < moves.length && moves[n] === theirs.moves[n]) n++;
+    this.goBackTo(n, moves);
+  }
+  goBackTo(n, moves) {
+    const t = this.table;
     // Never further back than the last move both sides vouched for, or a bad sync would be an undo button.
-    if (n < this.agreed || ++this.mends > NET.mends || theirs.expansions !== t.match.expansions) return this.broken();
+    if (n < this.agreed || ++this.mends > NET.mends) return this.broken();
     this.agreed = n;
     if (n === moves.length) return t.control.freeze(false); // they drop what we don't have
     this.waiting = false;
-    t.match = Match.fromText(gameText(theirs.expansions, moves.slice(0, n)));
+    t.match = Match.fromText(gameText(t.match.expansions, moves.slice(0, n)));
     t.control.replace(t.match);
+    this.save();
   }
   stopMending() {
     clearTimeout(this.mending?.timer);
@@ -213,8 +276,168 @@ export class Session {
   }
   broken() {
     this.stopMending();
-    this.table?.control.end('broken');
-    this.close();
+    this.stopResuming();
+    if (this.result) return; // nobody can spoil a finished game
+    this.finish('broken', 'broken');
+  }
+
+  // --- picking up after a dropped line ---
+  // Both send their whole game. Nobody takes moves from it: whoever is ahead plays their own last moves again,
+  // as ordinary checked moves, and repeats anything else the other may have missed.
+  startResume() {
+    this.stopMending();
+    this.stopResuming();
+    this.queue = []; // they will send those again
+    this.resuming = { timer: setTimeout(() => this.drop('gone'), NET.mendMs) };
+    this.table.control.freeze(true);
+    this.sendGame('resume');
+  }
+  stopResuming() {
+    clearTimeout(this.resuming?.timer);
+    this.resuming = null;
+  }
+  finishResume(theirMoves) {
+    const t = this.table, { match } = t, mine = match.history, a = real(mine), b = real(theirMoves);
+    this.stopResuming();
+    let n = 0;
+    while (n < a.length && a[n] === b[n]) n++;
+    const at = k => { let i = 0; for (let seen = 0; i < mine.length && seen < k; i++) if (!isPass(mine[i])) seen++; return i; }; // where our list has had k real moves
+    if (n < a.length && n < b.length) { // not just one being ahead: really different
+      if (this.result) return;
+      this.goBackTo(at(n), mine);
+    } else {
+      const ahead = a.length > b.length ? other(t.color) : t.color, extra = (a.length > b.length ? a : b).slice(n);
+      if (extra.some(m => m[0] !== ahead)) return this.broken(); // one side has lost, or made up, a move of the other's
+      this.agreed = Math.max(this.agreed, at(n));
+      t.control.freeze(false);
+      if (a.length > b.length) this.sendAgain(at(n));
+    }
+    if (this.over || !this.link) return;
+    if (this.resignedAt !== null) this.send('resign', { round: this.round, n: this.resignedAt });
+    if (this.answered !== null) this.send('drawAnswer', { round: this.round, n: this.answered, yes: true });
+    if (this.offer !== null) this.send('drawOffer', { round: this.round, n: this.offer });
+    this.sayWish();
+    this.on.back?.();
+  }
+  sendAgain(from) { // our own moves from there on, with the board as it was after each
+    const { match } = this.table, replay = new Match(match.expansions);
+    match.history.forEach((move, n) => {
+      replay.play(move);
+      if (n >= from && !isPass(move)) this.send('move', { round: this.round, n, move, hash: replay.hash });
+    });
+  }
+
+  // --- endings the other side can't work out by itself ---
+  finish(over, reason, by) { // tell them now, and again whenever they come back
+    this.over = over;
+    this.end(reason, by);
+    this.save();
+    if (this.link) this.tellOver();
+  }
+  tellOver() {
+    this.send('over', { round: this.round, reason: this.over });
+    this.sayWish();
+    this.on.back?.();
+  }
+  get awayFor() { return this.link ? 0 : Date.now() - this.heard; }
+  claim() { // the friend has been gone too long
+    if (!this.link && !this.result && this.awayFor >= NET.claimMs) this.finish('left', 'left', this.table.color);
+  }
+  onOver(m) {
+    const t = this.table, end = this.result;
+    if (!t || m.round !== this.round) return this.strike();
+    this.stopMending();
+    this.stopResuming();
+    this.link.ready = true;
+    clearTimeout(this.link.timer);
+    t.control.freeze(false);
+    const nobody = () => { this.over = 'none'; this.end('lost'); };
+    if (m.reason === 'broken') { if (!end) this.end('broken'); }
+    else if (this.over === 'left') nobody(); // they don't agree, or both of us claimed it
+    else if (m.reason === 'left' && end?.winner !== t.color && end?.reason !== 'lost') { // they claimed the win
+      if (!end && this.cutFor >= NET.claimMs * 0.6) this.end('left', other(t.color)); // fair: we really were gone
+      else {
+        nobody();
+        this.send('over', { round: this.round, reason: 'none' });
+      }
+    }
+    this.save();
+    this.sayWish();
+    this.on.back?.();
+  }
+
+  // --- draws: only offered while it is the friend's turn, so no move of ours can cross the answer ---
+  get canOffer() {
+    const m = this.table?.match;
+    return !!this.link && !!m && !this.result && !this.offer && !this.resuming && !this.mending && !this.queue.length && m.turn === this.table.color && !m.moves()[0].pass && m.turnNumber >= this.nextOffer;
+  }
+  offerDraw() {
+    if (!this.canOffer) return false;
+    const { match } = this.table;
+    this.offer = match.ply;
+    this.nextOffer = match.turnNumber + NET.drawEvery;
+    this.save();
+    this.send('drawOffer', { round: this.round, n: this.offer });
+    return true;
+  }
+  onDrawOffer(m) {
+    if (m.round !== this.round || this.result || !this.table || m.n < this.table.match.ply) return; // too late to matter
+    this.theirOffer = m.n;
+    this.showOffer();
+  }
+  showOffer() { // their move may still be sliding in
+    const m = this.table?.match;
+    if (this.theirOffer !== null && m && this.theirOffer === m.ply && m.turn !== this.table.color && !this.result) this.on.offer?.(true);
+  }
+  closeTheirOffer() {
+    if (this.theirOffer === null) return;
+    this.theirOffer = null;
+    this.on.offer?.(false);
+  }
+  answerDraw(yes) {
+    const n = this.theirOffer;
+    this.theirOffer = null;
+    if (n === null || this.result || n !== this.table.match.ply) return;
+    if (yes) this.answered = n;
+    this.save();
+    this.send('drawAnswer', { round: this.round, n, yes });
+    if (yes) this.end('agreed');
+  }
+  onDrawAnswer(m) {
+    if (m.round !== this.round || this.offer === null || m.n !== this.offer) return;
+    this.offer = null;
+    const end = this.result;
+    if (!m.yes) { if (!end) this.on.declined?.(); }
+    else if (!end || (end.reason === 'resign' && end.by !== this.table.color)) this.end('agreed'); // they said yes before hearing us resign
+  }
+
+  // --- another round ---
+  rematch() {
+    if (!this.result || this.wish || this.friendLeft) return;
+    this.wish = true;
+    this.save();
+    this.sayWish();
+    this.nextRound();
+  }
+  sayWish() { if (this.wish) this.send('rematch', { round: this.round + 1, yes: true }); }
+  onRematch(m) {
+    if (m.round !== this.round + 1) return m.round > this.round + 1 ? this.strike() : undefined;
+    if (!m.yes) { this.friendLeft = true; this.theirWish = false; return this.on.left?.(); }
+    this.theirWish = true;
+    this.on.rematch?.();
+    this.nextRound();
+  }
+  nextRound() { // the host deals
+    if (this.host && this.wish && this.theirWish && this.result) this.begin({ expansions: this.expansions, hostColor: other(this.hostColor), round: this.round + 1 });
+  }
+
+  // --- quick chat ---
+  chat(id) { this.send('chat', { id }); }
+  onChat({ id }) {
+    const now = Date.now();
+    if (now - (this.lastChat ?? 0) < NET.chatGapMs) return;
+    this.lastChat = now;
+    this.on.chat?.(id);
   }
 
   // --- leaving ---
@@ -228,12 +451,22 @@ export class Session {
     clearTimeout(link?.timer);
     this.link = null;
     link?.close();
-    if (this.table) {
-      this.stopMending();
-      if (why === 'junk') this.queue = [];
-      this.settle();
+    this.stopMending();
+    this.stopResuming();
+    if (!this.table) return this.on.lost?.(why);
+    this.table.control.freeze(false);
+    if (why === 'junk') {
+      this.banned = true; // no way back in, and no way to dodge a loss by getting thrown out
+      this.queue = [];
+      if (!this.result) this.finish('left', 'left', this.table.color);
+      this.friendLeft = true;
+      return this.on.left?.();
     }
-    this.on.lost?.(why);
+    this.save();
+    this.on.away?.();
+  }
+  goodbye() { // leaving on purpose
+    if (this.round) this.send('rematch', { round: this.round + 1, yes: false });
   }
   close() {
     if (this.closed) return;
@@ -241,6 +474,7 @@ export class Session {
     clearInterval(this.pinger);
     clearTimeout(this.link?.timer);
     this.stopMending();
+    this.stopResuming();
     for (const d of [...this.doors]) this.leaveDoor(d, true);
     this.link?.close();
     this.link = null;

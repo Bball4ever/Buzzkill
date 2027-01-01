@@ -59,26 +59,24 @@ export class Match {
     return true;
   }
   result() { return this.#end && { ...this.#end }; }
-  // overrule: online, a resignation sent before the last moves arrived still counts. The session decides when.
-  resign(color, { overrule = false } = {}) {
-    if ((this.#end && !overrule) || (color !== 'w' && color !== 'b')) return false;
-    this.#end = { winner: color === 'w' ? 'b' : 'w', reason: 'resign', by: color };
+  // End it by something other than a move: { reason, by }. 'resign' and 'left' (gone too long) lose the game for `by`.
+  // With 'agreed', 'lost' (the connection) and 'broken' (the two boards stopped matching) nobody wins.
+  // overrule: online, messages can cross, so an earlier ending may replace the one already shown. The session decides when.
+  conclude({ reason, by } = {}, { overrule = false } = {}) {
+    if (this.#end && !overrule) return false;
+    if (reason === 'resign' || reason === 'left') {
+      if (by !== 'w' && by !== 'b') return false;
+      this.#end = { winner: by === 'w' ? 'b' : 'w', reason, by };
+    } else if (['agreed', 'lost', 'broken'].includes(reason)) this.#end = { winner: null, reason };
+    else return false;
     return true;
   }
-  abandon(reason) { // nobody wins: 'lost' (the connection) or 'broken' (the two boards stopped matching)
-    if (this.#end || !['lost', 'broken'].includes(reason)) return false;
-    this.#end = { winner: null, reason };
-    return true;
-  }
-  agreeDraw() {
-    if (this.#end) return false;
-    this.#end = { winner: null, reason: 'agreed' };
-    return true;
-  }
+  resign(color) { return this.conclude({ reason: 'resign', by: color }); }
+  agreeDraw() { return this.conclude({ reason: 'agreed' }); }
 
   toText() {
     const e = this.#end;
-    return gameText(this.expansions, this.history, e?.reason === 'resign' ? `resign:${e.by}` : e?.reason === 'agreed' ? 'agreed' : '');
+    return gameText(this.expansions, this.history, e?.by ? `resign:${e.by}` : e?.reason === 'agreed' ? 'agreed' : '');
   }
   static fromText(text) { // null when the text is broken or any move in it is illegal
     const g = parseGame(text);

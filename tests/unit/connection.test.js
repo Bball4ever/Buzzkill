@@ -95,3 +95,31 @@ it('the one who joins hears what went wrong', async () => {
     line.close();
   }
 });
+it('with a game under way, the one who joined keeps calling with growing gaps, under the same link', async () => {
+  await start(false);
+  const [p] = peers;
+  p.ready();
+  p.calls[0].emit('open');
+  line.keep();
+  line.redial(); // the line dropped
+  let at = 0;
+  for (const gap of [...NET.retryMs, NET.retryMs.at(-1)]) {
+    expect(p.calls.length).toBe(at + 1);
+    await wait(gap - 50);
+    expect(p.calls.length).toBe(at + 1);
+    await wait(100);
+    expect(p.calls.length).toBe(at + 2);
+    p.fail('peer-unavailable', 'x'); // the host isn't back yet
+    at++;
+  }
+  expect(seen.filter(x => typeof x === 'string')).toEqual(['ready']); // and nobody is bothered with it
+  p.disconnect(); // the server goes away too
+  await wait(20_000);
+  expect(p.reconnects).toBeGreaterThan(0);
+  const before = p.calls.length;
+  p.ready();
+  await wait(50);
+  expect(p.calls.length).toBe(before + 1);
+  p.calls.at(-1).emit('open');
+  expect(typeof seen.at(-1).send).toBe('function');
+});

@@ -1,10 +1,6 @@
 // The six opponents' faces, drawn here in code.
-const NS = 'http://www.w3.org/2000/svg';
-const n = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
-const oval = (x, y, rx, ry, fill, turn = 0, more = {}) => n('ellipse', { cx: x, cy: y, rx, ry, fill, transform: `rotate(${turn} ${x} ${y})`, ...more });
-const path = (d, fill, stroke, width = 4) => n('path', { d, fill, ...(stroke ? { stroke, 'stroke-width': width, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' } : {}) });
-const line = (d, stroke, width = 4) => path(d, 'none', stroke, width);
-const eye = (x, y, r = 7, look = [0, 0], lid = null) => [oval(x, y, r, r, '#fff'), oval(x + look[0], y + look[1], r * 0.5, r * 0.5, '#1d1512'), lid && path(`M${x - r - 1} ${y}A${r + 1} ${r + 1} 0 0 1 ${x + r + 1} ${y}Z`, lid)];
+import { eye, line, n, oval, path, svg } from './draw.js';
+
 const INK = '#1d1512';
 
 const DRAW = {
@@ -41,7 +37,6 @@ const DRAW = {
     path('M42 70Q46 66 50 69Q54 66 58 70Q50 78 42 70Z', '#dc3328')]],
 };
 export function portrait(id) {
-  const [back, draw] = DRAW[id], svg = n('svg', { viewBox: '0 0 100 100', class: 'portrait', 'aria-hidden': 'true' });
-  svg.append(n('rect', { width: 100, height: 100, fill: back }), ...draw().filter(Boolean));
-  return svg;
+  const [back, draw] = DRAW[id];
+  return svg('portrait', n('rect', { width: 100, height: 100, fill: back }), draw());
 }

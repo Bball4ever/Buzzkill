@@ -41,10 +41,12 @@ export class App {
   showMenu() {
     this.game.stop();
     this.online.leave();
+    const choices = el('div', { class: 'choices tall' }, button('Play a Bot', () => this.showBots(), { class: 'main' }), button('Play a Friend', () => this.online.showSetup()), button('Same Screen', () => this.showSetup('same')), button('Settings', () => this.showSettings()));
     this.show(
       el('h1', {}, 'Buzzkill'),
       el('p', {}, "Trap the other queen before they trap yours."),
-      el('div', { class: 'choices tall' }, button('Play a Bot', () => this.showBots(), { class: 'main' }), button('Play a Friend', () => this.online.showSetup()), button('Same Screen', () => this.showSetup('same')), button('Settings', () => this.showSettings())));
+      choices);
+    this.online.offerReturn(choices);
   }
   showBots() {
     this.show(

@@ -4,9 +4,9 @@ import { cleanName, codeFromLink, isCode, parseMessage, randomCode, writeMessage
 
 const H = '0123456789abcdef', KEY = 'A'.repeat(22);
 const GOOD = {
-  hello: { v: NET.version, name: 'Ann', key: KEY }, setup: { expansions: 'ML', hostColor: 'b', round: 1 }, full: {},
+  hello: { v: NET.version, name: 'Ann', key: KEY }, setup: { expansions: 'ML', hostColor: 'b', round: 1, resume: false }, full: {},
   move: { round: 1, n: 3, move: 'wA1@0,0', hash: H }, resign: { round: 1, n: 4 }, drawOffer: { round: 1, n: 4 }, drawAnswer: { round: 1, n: 4, yes: true },
-  chat: { id: 2 }, rematch: { round: 1, yes: true }, sync: { round: 1, text: '1|MLP|wA1@0,0|', hash: H, reply: false }, ping: {},
+  chat: { id: 2 }, rematch: { round: 1, yes: true }, sync: { round: 1, text: '1|MLP|wA1@0,0|', hash: H, why: 'mend' }, over: { round: 1, reason: 'left' }, ping: {},
 };
 const JUNK = [null, undefined, true, 0, -1, 1.5, 1e9, NaN, '', 'x', '<img src=x onerror=alert(1)>', [], ['w'], {}, { length: 3 }, 'x'.repeat(300)];
 
@@ -18,7 +18,7 @@ it('takes every good message, and none with a missing, extra or wrong field', ()
       const rest = { ...fields };
       delete rest[k];
       expect(parseMessage(writeMessage(type, rest)), `${type} without ${k}`).toBe(null);
-      for (const bad of JUNK) if (!(k === 'name' && typeof bad === 'string' && bad.length <= 200) && !(k === 'expansions' && bad === '') && !((k === 'yes' || k === 'reply') && bad === true) && !(k === 'n' && bad === 0) && !(k === 'id' && bad === 0) && !(type === 'hello' && k === 'v' && typeof bad === 'string')) {
+      for (const bad of JUNK) if (!(k === 'name' && typeof bad === 'string' && bad.length <= 200) && !(k === 'expansions' && bad === '') && !((k === 'yes' || k === 'resume') && bad === true) && !(k === 'n' && bad === 0) && !(k === 'id' && bad === 0) && !(type === 'hello' && k === 'v' && typeof bad === 'string')) {
         expect(parseMessage(JSON.stringify({ type, ...fields, [k]: bad })), `${type}.${k} = ${String(bad)}`).toBe(null);
       }
     }
