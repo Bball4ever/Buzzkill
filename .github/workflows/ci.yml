@@ -18,5 +18,18 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm test
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, phone]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:smoke
+      - run: npm run test:smoke -- --project ${{ matrix.project }}

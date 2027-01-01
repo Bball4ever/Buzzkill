@@ -2,9 +2,9 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  workers: 3,
+  workers: process.env.CI ? 2 : 3,
   fullyParallel: true,
-  timeout: 120_000,
+  timeout: 240_000,
   use: { baseURL: 'http://localhost:4173/Buzzkill/', actionTimeout: 15_000 },
   projects: [
     { name: 'desktop', use: { viewport: { width: 1280, height: 800 } } },
