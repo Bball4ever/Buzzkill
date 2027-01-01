@@ -29,6 +29,10 @@ export function think(match, { bot = BOTS[0], seed = 1, deadline = Infinity, nod
       info = search.run(fits);
       info.nodes = search.nodes;
       move = info.move;
+      if (random() < (bot.slip?.chance ?? 0)) { // settle for something that looks okay at a glance
+        const rated = new Search(e, { weights: search.weights, seen, deadline: deadline + 50, now }).rate(fits, 1), okay = rated.filter(x => x.score >= rated[0].score - bot.slip.margin);
+        if (okay.length) move = okay[Math.floor(random() * okay.length)].move;
+      }
     }
   }
   return { move: e.describe(move), depth: info.depth, score: info.score, nodes: info.nodes };

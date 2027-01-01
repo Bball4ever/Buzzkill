@@ -36,8 +36,8 @@ export function sift(e, moves) {
 
 export class Search {
   // seen: [ha, hb] of every position of the real game, the current one last
-  constructor(engine, { weights = BOT.weights, seen = [], nodes = Infinity, deadline = Infinity, maxDepth = BOT.maxDepth, now = () => performance.now(), late = LATE } = {}) {
-    Object.assign(this, { e: engine, weights, budget: nodes, deadline, maxDepth, now, late });
+  constructor(engine, { weights = BOT.weights, seen = [], nodes = Infinity, deadline = Infinity, maxDepth = BOT.maxDepth, now = () => performance.now(), late = LATE, alert = true } = {}) {
+    Object.assign(this, { e: engine, weights, budget: nodes, deadline, maxDepth, now, late, alert });
     const size = 1 << BOT.tableBits;
     this.mask = size - 1;
     this.keyA = new Int32Array(size);
@@ -81,6 +81,19 @@ export class Search {
     return { ...done, ranked: order };
   }
 
+  // Every root move's true score at a fixed depth, best first. Slower than run(), which only proves the best one.
+  rate(rootMoves, depth) {
+    const list = [];
+    for (const move of rootMoves) {
+      this.e.play(move);
+      const score = -this.look(depth - 1, -Infinity, Infinity, 1);
+      this.e.undo();
+      if (this.stopped) break;
+      list.push({ move, score });
+    }
+    return list.sort((a, b) => b.score - a.score);
+  }
+
   look(depth, alpha, beta, ply) {
     const { e } = this;
     if (++this.nodes >= this.budget || (!(this.nodes & 255) && this.now() >= this.deadline)) { this.stopped = true; return 0; }
@@ -88,7 +101,10 @@ export class Search {
     if (r) return r === 'draw' ? 0 : (r === 'wb'[e.side] ? 1 : -1) * (WIN - ply);
     const key = this.key(e.ha, e.hb);
     if ((this.times.get(key) || 0) >= 2 || this.path.includes(key)) return 0; // going round in circles
-    if (depth <= 0) return evaluate(e, this.weights);
+    if (depth <= 0) {
+      if (this.alert && e.queenSides(1 - e.side) === 5 && this.winsNow(ply)) return WIN - ply - 1;
+      return evaluate(e, this.weights);
+    }
 
     const slot = e.ha & this.mask, hit = this.info[slot * 2 + 1] && this.keyA[slot] === e.ha && this.keyB[slot] === e.hb;
     let first = 0; // no packed move is 0: every one names a bug or a cell
@@ -130,6 +146,21 @@ export class Search {
     this.value[slot] = top > SURE ? top + ply : top < -SURE ? top - ply : top; // wins are stored as distance from here
     this.best[slot] = bestMove;
     return top;
+  }
+
+  // Can the side to move fill the enemy queen's last side right now?
+  winsNow(ply) {
+    const { e } = this, me = 'wb'[e.side], q = e.cell[(1 - e.side) * 14];
+    let gap = -1;
+    for (let i = q * 8, f = i + 6; i < f; i++) if (!e.height[NEAR[i]]) gap = NEAR[i];
+    for (const m of e.legalMoves(this.lists[ply] ||= [])) {
+      if (m === PASS || moveTo(m) !== gap) continue;
+      e.play(m);
+      const won = e.result() === me;
+      e.undo();
+      if (won) return true;
+    }
+    return false;
   }
 
   // Promising moves first: last time's best, filling the enemy queen's sides, freeing your own, pinning.

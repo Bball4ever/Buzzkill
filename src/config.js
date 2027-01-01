@@ -43,6 +43,38 @@ export const BOT = {
     chase: [0, 3, 0, 0, 0, 0, 0, 0], // cost per space between this bug and the enemy queen
   },
 };
+// Six opponents. Style comes from weights and openings, which replace the ones above piece by piece. Level comes
+// from thinking time, depth, and `slip`: how often a bot settles for any move scored within `margin` of its best.
+// Nobody sees anything you can't, and nobody ever passes up a win in front of them.
 export const BOTS = [
-  { id: 'bot', name: 'Bot', thinkMs: 1500, maxDepth: 20, weights: {} },
+  {
+    id: 'doug', name: 'Doug the Slug', level: 'Easiest', thinkMs: 300, maxDepth: 1, slip: { chance: 0.6, margin: 60 },
+    weights: {},
+    openings: ['SQA', 'GQA', 'BQS', 'GSQ', 'SGQ'],
+  },
+  {
+    id: 'ant', name: 'Auntie Ant', level: 'Easy', thinkMs: 600, maxDepth: 2, slip: { chance: 0.25, margin: 35 },
+    weights: { mobile: [20, 30, 12, 15, 80, 24, 18, 18], hand: [0, 26, 12, 15, 0, 24, 17, 17], nearQueen: [0, 0, 0, 0, 12, 0, 0, 0] },
+    openings: ['AQA', 'SQA', 'AQA', 'GQA'],
+  },
+  {
+    id: 'hops', name: 'Sir Hopsalot', level: 'Medium', thinkMs: 1000, maxDepth: 3, slip: { chance: 0.1, margin: 20 },
+    weights: { mobile: [20, 30, 12, 40, 40, 26, 20, 20], hand: [0, 26, 12, 4, 36, 24, 17, 17], nearQueen: [0, 0, 0, 45, 0, 0, 0, 0], chase: [0, 1, 0, 3, 0, 0, 0, 0] },
+    openings: ['GQG', 'GGQ', 'GQA', 'SQG'],
+  },
+  {
+    id: 'bailiff', name: 'Beetle Bailiff', level: 'Medium', thinkMs: 1500, maxDepth: 20, slip: { chance: 0, margin: 0 },
+    weights: { mobile: [20, 44, 12, 16, 40, 34, 20, 20], hand: [0, 20, 10, 13, 36, 22, 17, 17], onQueen: 320, nearQueen: [0, 40, 0, 0, 0, 20, 0, 0], chase: [0, 14, 0, 0, 0, 5, 0, 0] },
+    openings: ['BQB', 'SQB', 'BQA', 'GQB'],
+  },
+  {
+    id: 'warden', name: 'The Warden', level: 'Hard', thinkMs: 2000, maxDepth: 20, slip: { chance: 0, margin: 0 },
+    weights: { mobile: [45, 60, 30, 38, 85, 56, 44, 44], hand: [0, 46, 20, 26, 66, 44, 32, 32], covered: [10, 40, 12, 16, 45, 24, 18, 18], onQueen: 130 },
+    openings: ['SQA', 'GQA', 'SGQ', 'LQA'],
+  },
+  {
+    id: 'mildred', name: 'Queen Mildred', level: 'Hardest', thinkMs: 4000, maxDepth: 20, slip: { chance: 0, margin: 0 },
+    weights: {},
+    openings: ['SQA', 'GQA', 'SGQ', 'BQA', 'LQA', 'PQA', 'PSQ', 'MQA', 'GSQ'],
+  },
 ];

@@ -30,7 +30,7 @@ it('finds the same score as a plain search', () => {
   for (const [m, depth] of [...deep, ...wide]) {
     if (m.result()) continue;
     const { engine, seen } = m.forBot(), want = plain(engine, depth);
-    const got = new Search(engine, { seen, maxDepth: depth, late: Infinity }).run(engine.legalMoves().slice());
+    const got = new Search(engine, { seen, maxDepth: depth, late: Infinity, alert: false }).run(engine.legalMoves().slice());
     expect(got.score).toBe(want);
     if (Math.abs(want) > WIN - 100) ends++;
   }
