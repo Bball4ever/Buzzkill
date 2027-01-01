@@ -17,6 +17,7 @@ A 3D browser version of the board game Hive. Surround the other player's queen b
 - Step 7: games survive refreshes and dropped lines, plus quick chat, draw offers and rematches.
 - Step 8: sounds, the winning moment, Low graphics, keyboard play, a loading bar, and the README.
 - Step 9: How to Play, with pictures of every bug's moves, and a hands-on tutorial.
+- Step 10: time limits with clocks, and chat that stays open.
 
 ## 1. Decisions already made
 
@@ -30,7 +31,8 @@ A 3D browser version of the board game Hive. Surround the other player's queen b
 | Look | Chunky 3D hex tiles on a wooden table, with a camera you can turn. Stacked bugs are visibly stacked |
 | Art | Everything built in code. No outside models, image packs, or sound files |
 | Extras in | Bot personalities, quick chat (preset only), rematch |
-| Extras out | Tutorial, move suggestions, replay, undo button, accounts, rankings, typed chat, saved games you return to days later, spectators, turn timers |
+| Extras out | Move suggestions, replay, undo button, accounts, rankings, typed chat, saved games you return to days later, spectators |
+| Added later, at the user's request | Tutorial (step 9), time limits (step 10) |
 | Also in | A "Same Screen" two-player mode, because step 2 needs it for testing and it costs nothing to keep |
 
 Showing where a picked-up bug can legally go is **in**. That is basic controls, not a hint. Suggesting a good move is **out**.
@@ -258,6 +260,14 @@ src/
 - The pictures ask the rules module where each bug can go, so they can't be wrong.
 - Tutorial on the main menu: 13 short lessons on the real table, ending with a win. A wrong answer can be tried again, and any lesson can be skipped.
 - Words, positions and lessons all live in `src/ui/lessons.js`.
+
+### Step 10: Time limits and open chat (done)
+**This step adds** clocks for every kind of game, and a chat you don't have to open.
+
+- Time limit in every setup screen: No limit, 5 min (+5 seconds a move), 10 min (+10), 20 min (+10). Running out loses.
+- Clocks wait until each side has made its first move, and stand still while two friends are disconnected.
+- Each browser keeps its own player's time and reports it. The other side believes it only up to a little more than it measured itself.
+- Chat sits above your bugs the whole game, with what was said, the phrases and faces, and Mute.
 
 ---
 

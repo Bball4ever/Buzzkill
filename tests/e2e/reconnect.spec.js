@@ -94,23 +94,25 @@ test('chat, mute, draw offers, and your turn', async ({ browser, page }) => {
   expect(await hook(friend, 'text')).toContain(GAME[2]);
   await friend.reload();
   await back(friend);
-  const chat = async (from, what) => { await press(from, 'Chat'); await from.getByRole('button', { name: what }).click(); };
+  const chat = (from, what) => from.getByRole('button', { name: what }).click(), log = p => p.locator('.chat-line');
   await chat(friend, 'Buzz off');
   await expect(page.locator('.speech')).toHaveText('Finn:Buzz off');
-  await press(friend, 'Chat');
+  await expect(log(page)).toHaveText(['Finn:Buzz off']);
+  await expect(log(friend)).toHaveText(['You:Buzz off']);
   await expect(friend.getByRole('button', { name: 'Ouch' })).toBeDisabled(); // one every 2 seconds
   await expect(friend.getByRole('button', { name: 'Ouch' })).toBeEnabled();
-  const box = await friend.locator('.chat-panel').boundingBox(), { width, height } = friend.viewportSize();
+  const box = await friend.locator('.chat').boundingBox(), { width, height } = friend.viewportSize();
   expect(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height).toBe(true);
   await friend.getByRole('button', { name: 'Angry spider' }).click();
   await expect(page.locator('.speech .emote')).toBeVisible();
   await expect(page.locator('.speech')).toBeHidden();
-  await press(page, 'Chat');
-  await page.getByRole('switch', { name: 'Mute your friend' }).check();
-  await press(page, 'Chat');
+  await expect(log(page)).toHaveCount(2); // what was said stays up
+  await press(page, 'Mute');
   await chat(friend, 'Good game');
   await page.waitForTimeout(700);
   await expect(page.locator('.speech')).toBeHidden();
+  await expect(log(page)).toHaveCount(2);
+  await expect(log(friend)).toHaveCount(3);
   const offer = async () => { await press(page, 'Menu'); await press(page, 'Offer a draw'); await press(page, 'Offer'); await expect(friend.getByRole('heading', { name: 'Hana offers a draw' })).toBeVisible(); };
   await offer();
   await press(friend, 'Decline');
@@ -121,7 +123,7 @@ test('chat, mute, draw offers, and your turn', async ({ browser, page }) => {
   for (const p of [page, friend]) { await expect(p.getByRole('heading', { name: "It's a draw" })).toBeVisible(); await expect(p).toHaveTitle('Buzzkill'); }
   await press(page, 'Main menu');
   await startGame(page); // no chat button or title left behind
-  await expect(page.getByRole('button', { name: 'Chat' })).toBeHidden();
+  await expect(page.locator('.chat')).toBeHidden();
   await expect(page).toHaveTitle('Buzzkill');
 });
 

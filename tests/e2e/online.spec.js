@@ -32,7 +32,7 @@ test('names are plain text, bad messages are ignored, and a third person is turn
   await expect(page.locator('.hud b')).toHaveCount(0);
   await playMove(page, GAME[0]);
   await sameBoards(page, friend, GAME.slice(0, 1));
-  const move = (n, text) => JSON.stringify({ type: 'move', round: 1, n, move: text, hash: H });
+  const move = (n, text) => JSON.stringify({ type: 'move', round: 1, n, move: text, hash: H, left: null });
   await hook(friend, 'wire', move(1, 'bA1@30,30')); // illegal
   await settled(friend);
   await playMove(friend, GAME[1]);

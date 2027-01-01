@@ -10,7 +10,7 @@ async function covered(page) {
     const b = window.buzzkill, taken = new Set(b.occupied()), around = new Set();
     for (const c of taken) { const [q, r] = c.split(',').map(Number); for (const [dq, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]]) { const n = `${q + dq},${r + dr}`; if (!taken.has(n)) around.add(n); } }
     if (!taken.size) around.add('0,0');
-    const boxes = ['.top', '.bottom', '.speech', '.confirm', '.chat-open'].map(s => [s, document.querySelector(s)]).filter(([, e]) => e.offsetParent && e.offsetHeight).map(([s, e]) => [s, e.getBoundingClientRect()]);
+    const boxes = ['.top', '.bottom', '.speech', '.confirm', '.chat'].map(s => [s, document.querySelector(s)]).filter(([, e]) => e.offsetParent && e.offsetHeight).map(([s, e]) => [s, e.getBoundingClientRect()]);
     const out = [];
     for (const c of around) for (const p of b.outline(c)) {
       if (p.x < 0 || p.x > innerWidth) out.push(`${c} off the side`);

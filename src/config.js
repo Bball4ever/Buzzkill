@@ -30,6 +30,21 @@ export const WIN = { swingMs: 1400, turn: 0.6, view: 3.2, confetti: 110, confett
 export const INPUT = { tapSlop: 10 };
 export const MOTION = { maxMs: 800, baseMs: 260, stepMs: 110, hopHeight: 0.7, settleMs: 160 };
 export const UI = { passDelayMs: 900, toastMs: 3500, talkEvery: 3, talkMs: 4500 };
+// Time limits. Each player gets `minutes` for the whole game, and `add` seconds back after every move.
+export const TIMES = [
+  { id: 'none', name: 'No limit' },
+  { id: '5', name: '5 min', minutes: 5, add: 5 },
+  { id: '10', name: '10 min', minutes: 10, add: 10 },
+  { id: '20', name: '20 min', minutes: 20, add: 10 },
+];
+export const CLOCK = {
+  tickMs: 100,
+  lowMs: 20_000, // turns red
+  freeMoves: 2, // clocks wait until each side has made its first move
+  lagMs: 1500, // how much more time than we measured a friend may say they have left, for a slow line
+  graceMs: 3000, // how long past zero a friend's clock goes here before they lose, in case their move is on its way
+  quietMs: 12_000, // nothing heard for this long: the line may be down, so don't call time on them yet
+};
 export const BUG_NAMES = { Q: 'Queen', B: 'Beetle', S: 'Spider', G: 'Grasshopper', A: 'Ant', M: 'Mosquito', L: 'Ladybug', P: 'Pillbug' };
 export const BOT = {
   minThinkMs: 400, // never snap back faster than this
@@ -97,7 +112,7 @@ export const BOTS = [
 
 // Playing a friend. Two browsers talk directly; a matchmaking server only introduces them.
 export const NET = {
-  version: '2', // raise this whenever the rules or the messages change, so mixed versions are told to refresh
+  version: '3', // raise this whenever the rules or the messages change, so mixed versions are told to refresh
   idPrefix: 'buzzkill-',
   server: {}, // empty = the free PeerJS cloud server. Or { host, port, path, secure } for your own
   iceServers: [{ urls: 'stun:stun.l.google.com:19302' }], // helps the two browsers find each other

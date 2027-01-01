@@ -42,12 +42,12 @@ it('games with passes agree too, even when one side is much slower to draw them'
 it('ignores an illegal move, an out-of-turn move and junk, and the game goes on', () => {
   const p = pair();
   play(p, GAME.slice(0, 3)); // black (the friend) to move
-  say(p.friend, 'move', { round: 1, n: 3, move: 'bA1@40,40', hash: H }); // illegal
+  say(p.friend, 'move', { round: 1, n: 3, move: 'bA1@40,40', hash: H, left: null }); // illegal
   wait();
   expect(p.host.link.strikes).toBe(1);
   play(p, [GAME[3]]); // white to move
-  for (const bad of [writeMessage('move', { round: 1, n: 4, move: GAME[4], hash: H }), writeMessage('move', { round: 1, n: 5, move: 'bA1@3,-1', hash: H }), writeMessage('move', { round: 2, n: 4, move: GAME[4], hash: H }), 'junk', '{}', writeMessage('setup', { expansions: '', hostColor: 'b', round: 1, resume: false }), new Uint8Array(4)]) say(p.friend, bad);
-  say(p.friend, 'move', { round: 1, n: 3, move: GAME[3], hash: H }); // the last move again: harmless
+  for (const bad of [writeMessage('move', { round: 1, n: 4, move: GAME[4], hash: H, left: null }), writeMessage('move', { round: 1, n: 5, move: 'bA1@3,-1', hash: H, left: null }), writeMessage('move', { round: 2, n: 4, move: GAME[4], hash: H, left: null }), 'junk', '{}', writeMessage('setup', { expansions: '', hostColor: 'b', round: 1, resume: false }), new Uint8Array(4)]) say(p.friend, bad);
+  say(p.friend, 'move', { round: 1, n: 3, move: GAME[3], hash: H, left: null }); // the last move again: harmless
   wait();
   expect(p.host.link.strikes).toBe(8);
   expect(p.host.table.match.history).toEqual(GAME.slice(0, 4));
@@ -67,7 +67,7 @@ it('hangs up after 20 bad messages, or a flood of good ones', () => {
   relink(p); // and no way back in
   wait();
   expect(p.host.session.link).toBe(null);
-  for (const [type, fields] of [['ping', {}], ['sync', { round: 1, text: '1|MLP||', hash: new Match('MLP').hash, why: 'mend' }], ['chat', { id: 1 }]]) {
+  for (const [type, fields] of [['ping', {}], ['sync', { round: 1, text: '1|MLP||', hash: new Match('MLP').hash, why: 'mend', left: null }], ['chat', { id: 1 }]]) {
     const q = pair();
     for (let i = 0; i < 300; i++) say(q.friend, type, fields);
     wait();
@@ -142,13 +142,13 @@ it('drift that shows up as an illegal move is mended too', () => {
 it('a sync is no undo button', () => {
   const p = pair();
   play(p, GAME.slice(0, 11));
-  say(p.friend, 'sync', { round: 1, text: `1|MLP|${GAME.slice(0, 2).join(';')}|`, hash: H, why: 'mend' }); // "let's go back to move 2"
+  say(p.friend, 'sync', { round: 1, text: `1|MLP|${GAME.slice(0, 2).join(';')}|`, hash: H, why: 'mend', left: null }); // "let's go back to move 2"
   wait(1000);
   expect(p.host.table.match.history).toEqual(GAME.slice(0, 11));
   expect(p.host.table.match.result()).toEqual({ winner: null, reason: 'broken' });
   const q = pair();
   play(q, GAME.slice(0, 4));
-  for (let i = 0; i < 3; i++) say(q.friend, 'sync', { round: 1, text: q.host.table.match.toText(), hash: q.host.table.match.hash, why: 'mend' }); // nothing was wrong
+  for (let i = 0; i < 3; i++) say(q.friend, 'sync', { round: 1, text: q.host.table.match.toText(), hash: q.host.table.match.hash, why: 'mend', left: null }); // nothing was wrong
   wait(1000);
   expect(q.host.link.strikes).toBe(3);
   play(q, GAME.slice(4));
@@ -159,7 +159,7 @@ it('a friend who never answers a sync ends the game with no winner', () => {
   play(p, GAME.slice(0, 3));
   p.friend.session.close = () => {};
   p.friend.link.onMessage = null;
-  say(p.friend, 'move', { round: 1, n: 3, move: GAME[3], hash: H }); // right move, wrong hash
+  say(p.friend, 'move', { round: 1, n: 3, move: GAME[3], hash: H, left: null }); // right move, wrong hash
   wait(NET.mendMs + 500);
   expect(p.host.table.match.result()).toEqual({ winner: null, reason: 'broken' });
 });
@@ -230,7 +230,7 @@ it('wrong hashes on a right board do not open a way back', () => {
   }
   expect(p.host.link.strikes).toBe(6); // one for each
   same(p);
-  say(p.friend, 'sync', { round: 1, text: `1|MLP|${GAME[0]}|`, hash: H, why: 'mend' });
+  say(p.friend, 'sync', { round: 1, text: `1|MLP|${GAME[0]}|`, hash: H, why: 'mend', left: null });
   wait(1000);
   expect(p.host.table.match.history.length).toBe(12); // not rolled back
 });
@@ -239,13 +239,13 @@ it('a sync that comes in after a resignation does not bring the game back', () =
     const p = pair();
     play(p, GAME.slice(0, 5));
     p.friend.session.receive = () => {}; // the friend's answer is written by hand
-    say(p.friend, 'move', { round: 1, n: 5, move: GAME[5], hash: H });
+    say(p.friend, 'move', { round: 1, n: 5, move: GAME[5], hash: H, left: null });
     wait(100);
     if (quitter === 'host') p.host.table.resign();
     else say(p.friend, 'resign', { round: 1, n: 6 });
     wait(100);
     const { ...end } = p.host.table.match.result();
-    say(p.friend, 'sync', { round: 1, text: `1|MLP|${GAME.slice(0, 5).join(';')}|`, hash: H, why: 'reply' });
+    say(p.friend, 'sync', { round: 1, text: `1|MLP|${GAME.slice(0, 5).join(';')}|`, hash: H, why: 'reply', left: null });
     wait(NET.mendMs * 2);
     expect(p.host.table.match.result()).toEqual(end);
     expect(end.reason).toBe('resign');

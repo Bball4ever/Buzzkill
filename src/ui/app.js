@@ -1,5 +1,5 @@
 // Moves between the menu, game setup and the game.
-import { BOTS, BUG_NAMES } from '../config.js';
+import { BOTS, BUG_NAMES, TIMES } from '../config.js';
 import { botPlayer } from '../players/bot.js';
 import { localPlayer } from '../players/local.js';
 import { attachInput } from '../view/input.js';
@@ -24,7 +24,7 @@ export const pick = (label, name, options, value, change) => el('fieldset', {}, 
 export class App {
   constructor({ root, stage, camera, board, settings }) {
     Object.assign(this, { stage, board, camera, settings });
-    this.setup = { bugs: { M: true, L: true, P: true }, white: 'random', bot: BOTS[0].id }; // remembered while the page is open
+    this.setup = { bugs: { M: true, L: true, P: true }, white: 'random', time: 'none', bot: BOTS[0].id }; // remembered while the page is open
     this.page = el('main', { class: 'page' });
     root.append(this.page);
     this.game = new GameScreen({
@@ -90,11 +90,18 @@ export class App {
       mode === 'bot' ? el('div', { class: 'versus' }, portrait(this.bot.id), el('div', {}, el('h1', {}, this.bot.name), el('p', {}, `${this.bot.level}. ${recordText(this.bot.id)}.`))) : el('div', {}, el('h1', {}, 'Same Screen'), el('p', {}, 'Two players, one device.')),
       this.bugSwitches(),
       pick('Who plays White? White goes first.', 'white', [['random', 'Random'], ['1', one], ['2', two]], setup.white, v => { setup.white = v; }),
+      this.timePicker(),
       el('div', { class: 'choices' }, button('Back', () => (mode === 'bot' ? this.showBots() : this.showMenu())), button('Start game', () => this.begin(), { class: 'main' })));
   }
   bugSwitches() {
     const { bugs } = this.setup;
     return el('fieldset', {}, el('legend', {}, 'Extra bugs'), ...['M', 'L', 'P'].map(t => toggle(BUG_NAMES[t], bugs[t], on => { bugs[t] = on; }, bugIcon(t, 'w'))));
+  }
+  timePicker() {
+    const { setup } = this, note = el('p', { class: 'small', role: 'status' });
+    const explain = () => { const t = TIMES.find(x => x.id === setup.time); note.textContent = t.minutes ? `${t.minutes} minutes each for the whole game, plus ${t.add} seconds back after every move. Run out and you lose.` : 'Take as long as you like.'; };
+    explain();
+    return el('div', { class: 'times' }, pick('Time limit', 'time', TIMES.map(t => [t.id, t.name]), setup.time, v => { setup.time = v; explain(); }), note);
   }
   get expansions() { return ['M', 'L', 'P'].filter(t => this.setup.bugs[t]).join(''); }
   get bot() { return BOTS.find(b => b.id === this.setup.bot); }
@@ -106,6 +113,7 @@ export class App {
     this.page.hidden = true;
     this.game.start({
       expansions,
+      time: setup.time,
       bottom: this.mode === 'bot' ? mine : 'w',
       names: mine === 'w' ? { w: one, b: two } : { w: two, b: one },
       players: mine === 'w' ? { w: localPlayer(), b: second } : { w: second, b: localPlayer() },

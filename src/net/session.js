@@ -1,7 +1,7 @@
 // The talk between two players: who is allowed in, whose move it is, and what to do when something doesn't add up.
 // Knows nothing about how messages travel. A link is { send(text), close(), onMessage, onClose }.
 // Lines drop. The game, its round and its seats live here and outlast any one link.
-import { NET } from '../config.js';
+import { CLOCK, NET } from '../config.js';
 import { Match } from '../game/match.js';
 import { gameText, parseGame } from '../rules/notation.js';
 import { cleanName, parseMessage, writeMessage } from './protocol.js';
@@ -11,6 +11,7 @@ const isPass = m => m === 'pass';
 const real = moves => moves.filter(m => !isPass(m)); // passes are forced, so the real moves say it all
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 const NEW_GAME = { mends: 0, resignedAt: null, offer: null, answered: null, nextOffer: 0, wish: false, over: null };
+const FINAL = ['agreed', 'left', 'lost', 'broken', 'time'];
 
 export class Session {
   // on: { start(game), full(), version(), lost(why), away(), back(), save(),
@@ -36,19 +37,19 @@ export class Session {
   }
   // Everything needed to carry on after a refresh.
   snapshot() {
-    const { host, key, name, friend, round, setup, hostColor, expansions, score, heard, table } = this;
+    const { host, key, name, friend, round, setup, hostColor, expansions, time, score, heard, table } = this;
     const game = Object.fromEntries(Object.keys(NEW_GAME).map(k => [k, this[k]]));
     const match = table?.match, end = match?.result();
-    return { host, key, name, friend, round, setup, hostColor, expansions, score, heard, game, text: match ? gameText(match.expansions, match.history) : null, end: end && (end.by || !['queen', 'bothQueens', 'repetition'].includes(end.reason)) ? end : null };
+    return { host, key, name, friend, round, setup, hostColor, expansions, time, clock: table?.control.clock?.() ?? null, score, heard, game, text: match ? gameText(match.expansions, match.history) : null, end: end && (end.by || !['queen', 'bothQueens', 'repetition'].includes(end.reason)) ? end : null };
   }
   resume() {
-    const { friend, round, hostColor, expansions, score, heard, game, match } = this.saved;
-    Object.assign(this, { friend, round, hostColor, expansions, score, heard }, game);
+    const { friend, round, hostColor, expansions, time, clock, score, heard, game, match } = this.saved;
+    Object.assign(this, { friend, round, hostColor, expansions, time, score, heard }, game);
     this.saved = null;
     // The friend's last move vouched for everything before it, so nobody can wind the game back past that.
     const theirs = this.host ? other(hostColor) : hostColor;
     this.agreed = match.history.findLastIndex((m, i) => !isPass(m) && (i % 2 ? 'b' : 'w') === theirs) + 1;
-    this.on.start({ expansions, mine: other(theirs), name: friend.name, round, match });
+    this.on.start({ expansions, mine: other(theirs), name: friend.name, round, match, time, clock });
     this.on.away?.();
   }
   save() { if (!this.closed) this.on.save?.(); }
@@ -117,12 +118,12 @@ export class Session {
     if (this.over) this.tellOver();
     else this.setUpAgain();
   }
-  sendSetup(resume) { this.send('setup', { expansions: this.expansions, hostColor: this.hostColor, round: this.round, resume }); }
-  begin({ expansions, hostColor, round }) {
+  sendSetup(resume) { this.send('setup', { expansions: this.expansions, hostColor: this.hostColor, round: this.round, resume, time: this.time }); }
+  begin({ expansions, hostColor, round, time = 'none' }) {
     if (round > 1) this.score = this.total;
     this.newGame();
-    Object.assign(this, { round, expansions, hostColor });
-    this.on.start({ expansions, mine: this.host ? hostColor : other(hostColor), name: this.friend.name, round });
+    Object.assign(this, { round, expansions, hostColor, time });
+    this.on.start({ expansions, mine: this.host ? hostColor : other(hostColor), name: this.friend.name, round, time });
     this.save();
     if (this.host) this.sendSetup(false);
   }
@@ -153,10 +154,10 @@ export class Session {
   onSetup(m) {
     if (this.host) return this.strike();
     this.link.ready = true;
-    if (this.over) return; // ours is on its way to them
+    if (this.over && m.round <= this.round) return; // ours is on its way to them
     clearTimeout(this.link.timer);
     if (m.round === this.round) { if (!m.resume) return this.strike(); }
-    else if (!this.round || (m.round === this.round + 1 && this.wish && this.result && m.hostColor !== this.hostColor && m.expansions === this.expansions)) this.begin(m);
+    else if (!this.round || (m.round === this.round + 1 && this.wish && this.result && m.hostColor !== this.hostColor && m.expansions === this.expansions && m.time === this.time)) this.begin(m);
     else return this.strike();
     if (m.resume) this.startResume();
   }
@@ -190,7 +191,7 @@ export class Session {
   theirTurn() { this.waiting = true; this.pump(); }
   pump() {
     if (!this.waiting || this.mending || this.resuming || !this.queue.length) return;
-    const { move, hash, n } = this.queue.shift(), { match, submit } = this.table;
+    const { move, hash, n, left } = this.queue.shift(), { match, submit } = this.table;
     this.waiting = false;
     if (n !== match.ply || !submit(move)) { // illegal here. Cheating, or our boards differ
       this.waiting = true;
@@ -199,12 +200,20 @@ export class Session {
       if (this.link) this.mend('mend');
       return;
     }
+    this.hearClock(left);
     if (match.hash === hash) this.agreed = match.ply; // vouches for everything before it too
     else {
       this.strike();
       if (this.link) this.mend('mend');
     }
   }
+  // Each side keeps its own clock, and says what it shows. We believe it, up to a little more than we measured.
+  hearClock(left) {
+    const { control, color } = this.table, measured = control.left?.(color) ?? null;
+    if (left !== null && measured !== null) control.setLeft(color, Math.min(left, measured + CLOCK.lagMs));
+  }
+  get myTime() { const t = this.table; return t.control.left?.(other(t.color)) ?? null; }
+  get quiet() { return !this.link || Date.now() - this.heard > CLOCK.quietMs; }
   moved(text, match) { // any move on our board, theirs and passes included
     const byThem = (match.ply % 2 ? 'w' : 'b') === this.table.color; // after the move, so odd means White just played
     if (!isPass(text)) {
@@ -212,17 +221,20 @@ export class Session {
       if (!byThem) this.closeTheirOffer();
     }
     this.save(); // before telling them, so a refresh can't forget what they already know
-    if (!byThem && !isPass(text)) this.send('move', { round: this.round, n: match.ply - 1, move: text, hash: match.hash });
+    if (!byThem && !isPass(text)) this.send('move', { round: this.round, n: match.ply - 1, move: text, hash: match.hash, left: this.myTime });
     this.showOffer();
   }
   ended(end, match) {
     this.stopMending(); // or a late sync would bring the game back to life
     this.queue = [];
     this.closeTheirOffer();
+    const timed = end.reason === 'time' && !this.over;
+    if (timed) this.over = end.by === this.table.color ? 'late' : 'flag';
     const mine = end.reason === 'resign' && end.by !== this.table.color;
     if (mine) this.resignedAt ??= match.ply;
     this.save();
     if (mine) this.send('resign', { round: this.round, n: this.resignedAt });
+    if (timed) this.send('over', { round: this.round, reason: this.over });
   }
   end(reason, by) { this.table?.control.end({ reason, by }); } // overrules what was there: only call it when that is right
   // Messages can cross. Both sides settle it the same way: the earliest resignation counts, White's on a tie,
@@ -233,14 +245,14 @@ export class Session {
     if (!t || m.round < this.round) return;
     if (end?.reason === 'resign') {
       if (end.by === t.color || m.n > this.resignedAt || (m.n === this.resignedAt && t.color === 'b')) return;
-    } else if (end && (m.n >= t.match.ply || ['agreed', 'left', 'lost', 'broken'].includes(end.reason))) return;
+    } else if (end && (m.n >= t.match.ply || FINAL.includes(end.reason))) return;
     this.end('resign', t.color);
   }
 
   // --- boards that differ: both send their whole game, and both go back to the part that matches ---
   sendGame(why) {
     const { match } = this.table;
-    this.send('sync', { round: this.round, text: gameText(match.expansions, match.history), hash: match.hash, why });
+    this.send('sync', { round: this.round, text: gameText(match.expansions, match.history), hash: match.hash, why, left: this.myTime });
   }
   mend(why) {
     const { match, control } = this.table;
@@ -255,7 +267,7 @@ export class Session {
     if (!t || m.round !== this.round) return this.strike();
     const theirs = parseGame(m.text);
     if (theirs.expansions !== t.match.expansions) return this.strike();
-    if (m.why === 'resume') return this.resuming ? this.finishResume(theirs.moves) : this.strike();
+    if (m.why === 'resume') return this.resuming ? this.finishResume(theirs.moves, m.left) : this.strike();
     if (this.result || this.resuming) return;
     if (!this.mending) {
       if (m.why === 'reply') return this.strike(); // we never asked
@@ -313,9 +325,10 @@ export class Session {
     clearTimeout(this.resuming?.timer);
     this.resuming = null;
   }
-  finishResume(theirMoves) {
+  finishResume(theirMoves, left = null) {
     const t = this.table, { match } = t, mine = match.history, a = real(mine), b = real(theirMoves);
     this.stopResuming();
+    this.hearClock(left);
     let n = 0;
     while (n < a.length && a[n] === b[n]) n++;
     const at = k => { let i = 0; for (let seen = 0; i < mine.length && seen < k; i++) if (!isPass(mine[i])) seen++; return i; }; // where our list has had k real moves
@@ -340,7 +353,7 @@ export class Session {
     const { match } = this.table, replay = new Match(match.expansions);
     match.history.forEach((move, n) => {
       replay.play(move);
-      if (n >= from && !isPass(move)) this.send('move', { round: this.round, n, move, hash: replay.hash });
+      if (n >= from && !isPass(move)) this.send('move', { round: this.round, n, move, hash: replay.hash, left: this.myTime });
     });
   }
 
@@ -370,7 +383,16 @@ export class Session {
     t.control.freeze(false);
     const nobody = () => { this.over = 'none'; this.end('lost'); };
     if (m.reason === 'broken') { if (!end) this.end('broken'); }
-    else if (this.over === 'left') nobody(); // they don't agree, or both of us claimed it
+    else if (m.reason === 'flag') { // they say their own time ran out
+      if (!end || end.reason === 'resign') { this.over = 'late'; this.end('time', t.color); }
+    } else if (m.reason === 'late') { // they say ours did. Only if our clock agrees
+      if (!end && this.myTime !== null && this.myTime <= CLOCK.lagMs) { this.over = 'flag'; this.end('time', other(t.color)); }
+      else if (!(end?.reason === 'time' && end.by !== t.color) && end?.winner !== t.color && end?.reason !== 'lost') {
+        nobody();
+        this.send('over', { round: this.round, reason: 'none' });
+      }
+    }
+    else if (this.over === 'left' || this.over === 'late') nobody(); // they don't agree, or both of us claimed it
     else if (m.reason === 'left' && end?.winner !== t.color && end?.reason !== 'lost') { // they claimed the win
       if (!end && this.cutFor >= NET.claimMs * 0.6) this.end('left', other(t.color)); // fair: we really were gone
       else {
@@ -445,7 +467,7 @@ export class Session {
     this.nextRound();
   }
   nextRound() { // the host deals
-    if (this.host && this.wish && this.theirWish && this.result) this.begin({ expansions: this.expansions, hostColor: other(this.hostColor), round: this.round + 1 });
+    if (this.host && this.wish && this.theirWish && this.result) this.begin({ expansions: this.expansions, hostColor: other(this.hostColor), round: this.round + 1, time: this.time });
   }
 
   // --- quick chat ---
@@ -464,6 +486,7 @@ export class Session {
   }
   drop(why) {
     const { link } = this;
+    if (link) this.table?.control.refund?.(this.table.color, Date.now() - this.heard); // the line was dead for a while before we noticed: not their fault
     clearInterval(this.pinger);
     clearTimeout(link?.timer);
     this.link = null;

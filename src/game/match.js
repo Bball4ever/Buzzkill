@@ -59,12 +59,12 @@ export class Match {
     return true;
   }
   result() { return this.#end && { ...this.#end }; }
-  // End it by something other than a move: { reason, by }. 'resign' and 'left' (gone too long) lose the game for `by`.
+  // End it by something other than a move: { reason, by }. 'resign', 'left' (gone too long) and 'time' (ran out) lose the game for `by`.
   // With 'agreed', 'lost' (the connection) and 'broken' (the two boards stopped matching) nobody wins.
   // overrule: online, messages can cross, so an earlier ending may replace the one already shown. The session decides when.
   conclude({ reason, by } = {}, { overrule = false } = {}) {
     if (this.#end && !overrule) return false;
-    if (reason === 'resign' || reason === 'left') {
+    if (['resign', 'left', 'time'].includes(reason)) {
       if (by !== 'w' && by !== 'b') return false;
       this.#end = { winner: by === 'w' ? 'b' : 'w', reason, by };
     } else if (['agreed', 'lost', 'broken'].includes(reason)) this.#end = { winner: null, reason };
