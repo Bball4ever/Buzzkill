@@ -52,6 +52,16 @@ export const DAILY = {
   maxLink: 4000, // characters
   keepMs: 60 * 86_400_000, // a finished game older than this is forgotten
 };
+// Calling friends you have played before, without a link.
+export const LOBBY = {
+  version: 1, // raise when these messages change
+  callers: 4, // people who may be introducing themselves at once
+  open: 12, // calls at once
+  longestMs: 180_000, // a call may last this long
+  most: 40, // messages in one call
+  maxMessage: 1000, // characters
+  book: 50, // friends remembered
+};
 export const BUG_NAMES = { Q: 'Queen', B: 'Beetle', S: 'Spider', G: 'Grasshopper', A: 'Ant', M: 'Mosquito', L: 'Ladybug', P: 'Pillbug' };
 export const BOT = {
   minThinkMs: 400, // never snap back faster than this
@@ -119,7 +129,7 @@ export const BOTS = [
 
 // Playing a friend. Two browsers talk directly; a matchmaking server only introduces them.
 export const NET = {
-  version: '3', // raise this whenever the rules or the messages change, so mixed versions are told to refresh
+  version: '4', // raise this whenever the rules or the messages change, so mixed versions are told to refresh
   idPrefix: 'buzzkill-',
   server: {}, // empty = the free PeerJS cloud server. Or { host, port, path, secure } for your own
   iceServers: [{ urls: 'stun:stun.l.google.com:19302' }], // helps the two browsers find each other

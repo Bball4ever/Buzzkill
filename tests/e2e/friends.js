@@ -18,6 +18,8 @@ export async function person(browser, page) {
 export async function invite(page, { name = 'Hana', white = 'You', time = 'No limit', port = 9100, more = '' } = {}) {
   await page.goto(`./?test&net=${port}${more}`);
   await press(page, 'Play a Friend');
+  const someoneNew = page.getByRole('button', { name: 'Invite someone new' }); // there once they have played anyone
+  if (await someoneNew.isVisible()) await someoneNew.click();
   await page.getByLabel('Your name').fill(name);
   await page.getByRole('radio', { name: white }).check();
   await page.getByRole('radio', { name: time, exact: true }).check();

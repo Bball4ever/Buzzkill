@@ -1,6 +1,9 @@
 // What two browsers may say to each other. Everything from the other side goes through parseMessage first.
 import { NET, TIMES } from '../config.js';
+import { isPub } from './identity.js';
 import { EXPANSIONS, parseGame, parseMove } from '../rules/notation.js';
+
+export { randomCode } from './random.js';
 
 const whole = (lo, hi) => v => Number.isSafeInteger(v) && v >= lo && v <= hi;
 const bool = v => typeof v === 'boolean';
@@ -22,6 +25,7 @@ const SHAPES = {
   rematch: { round, yes: bool },
   sync: { round, text: v => !!parseGame(v), hash, why: v => ['mend', 'reply', 'resume'].includes(v), left },
   over: { round, reason: v => ['left', 'none', 'broken', 'flag', 'late'].includes(v) }, // an ending the other side can't work out by itself. flag: my time ran out. late: yours did
+  friend: { room: code, pub: isPub }, // how to call each other next time, without a link
   ping: {},
 };
 
@@ -46,13 +50,6 @@ export function cleanName(name, fallback = 'Friend') {
   return !short || /^you$/i.test(short) ? fallback : short;
 }
 
-// 22 random letters and digits (about 130 bits). Only those: the matchmaking server refuses some other characters.
-const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-export function randomCode() {
-  let out = '';
-  while (out.length < 22) for (const b of crypto.getRandomValues(new Uint8Array(32))) if (b < 248 && out.length < 22) out += ALPHABET[b % 62]; // 248 = 4 x 62, so no letter is likelier
-  return out;
-}
 export const isCode = code;
 export function codeFromLink(hash) { // '#play=...' -> the code, null when the link is for something else, '' when it is broken
   if (!hash.startsWith('#play=')) return null;

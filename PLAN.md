@@ -19,6 +19,7 @@ A 3D browser version of the board game Hive. Surround the other player's queen b
 - Step 9: How to Play, with pictures of every bug's moves, and a hands-on tutorial.
 - Step 10: time limits with clocks, and chat that stays open.
 - Step 11: daily games, sent back and forth as links.
+- Step 12: a friends list, so only the first game with someone needs a link.
 
 ## 1. Decisions already made
 
@@ -33,7 +34,7 @@ A 3D browser version of the board game Hive. Surround the other player's queen b
 | Art | Everything built in code. No outside models, image packs, or sound files |
 | Extras in | Bot personalities, quick chat (preset only), rematch |
 | Extras out | Move suggestions, replay, undo button, accounts, rankings, typed chat, spectators |
-| Added later, at the user's request | Tutorial (step 9), time limits (step 10), daily games (step 11) |
+| Added later, at the user's request | Tutorial (step 9), time limits (step 10), daily games (step 11), a friends list (step 12) |
 | Also in | A "Same Screen" two-player mode, because step 2 needs it for testing and it costs nothing to keep |
 
 Showing where a picked-up bug can legally go is **in**. That is basic controls, not a hint. Suggesting a good move is **out**.
@@ -277,6 +278,14 @@ src/
 - 1, 3 or 7 days for each move, or no limit. When your friend is late you may claim the win. Times come from the two devices, so this relies on trust.
 - A link is checked against your own copy: it may only add your friend's moves, never change yours.
 - Games are kept in the browser. The list on the main menu shows the ones waiting for you first.
+
+### Step 12: Friends list (done)
+**This step adds** live games without a link, after the first one. Daily games keep using links.
+
+- When two people play by link, their browsers swap a random room code and a public key, and remember each other.
+- Later, either one picks the other from Play a Friend. Both need the game open. The other side gets Play or Not now.
+- A call starts with both sides signing random characters, so nobody can pose as a friend. Anyone not in the list is turned away unheard.
+- No usernames, accounts or passwords. With an empty list nothing outside is contacted.
 
 ---
 

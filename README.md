@@ -3,7 +3,7 @@
 A 3D browser board game about trapping the other player's queen bee. Plays by Hive rules, with the Mosquito, Ladybug and Pillbug included.
 
 - **Play a Bot:** six opponents, from Doug the Slug (Easiest) to Queen Mildred (Hardest).
-- **Play a Friend:** send a link, no accounts.
+- **Play a Friend:** send a link once, then challenge them from your list. No accounts.
 - **Same Screen:** two players, one device.
 
 Everything you see and hear is made in code. Works with a mouse, a touch screen or a keyboard.
@@ -29,6 +29,10 @@ New to it? The main menu has **How to Play**, with every bug's moves in pictures
 Play over days: make a move, then text your friend the link it gives you. They open it, move, and send one back. Games are kept in each browser, so clearing your browser removes them. Opening the newest link brings a game back.
 
 ## Play a friend online
+
+After the first game you are in each other's friends list. From then on, press **Play a Friend** and pick them; you both need to have the game open.
+
+The first time:
 
 1. Press **Play a Friend**, choose a name and the extra bugs, then **Make a link**.
 2. Send the link, and keep the page open until your friend joins.

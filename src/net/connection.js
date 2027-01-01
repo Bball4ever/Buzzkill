@@ -9,7 +9,8 @@ import { NET } from '../config.js';
 //             'blocked'  both are there, but their networks refuse a direct link
 //             'old'      this browser can't do it
 // port is for tests: a server on this computer, and no outside help.
-export function connect({ code, id, host, port = 0, on }) {
+// named: the code is always this browser's, so 'taken' means another tab has it.
+export function connect({ code, id, host, port = 0, named = false, on }) {
   let peer = null, keep = false, calling = false, hangUp = null, gaps = 0, again = 0, dead = false, tries = 0, linked = false, known = false;
   const timers = new Set(), links = new Set(), conns = new Set(), knocking = new Map();
   const later = (ms, f) => { const t = setTimeout(() => { timers.delete(t); if (!dead) f(); }, ms); timers.add(t); return t; };
@@ -115,6 +116,7 @@ export function connect({ code, id, host, port = 0, on }) {
         return;
       }
       if (e.type === 'webrtc') return; // one route was refused. Another may work, and if none does the call itself fails
+      if (named && e.type === 'unavailable-id') return trouble('taken');
       if (!linked) trouble('server'); // network, server-error, socket-error, socket-closed, unavailable-id...
     });
   }
