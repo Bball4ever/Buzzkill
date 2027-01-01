@@ -61,8 +61,16 @@ export class Session {
     link.timer = setTimeout(() => this.giveUp(link), NET.helloMs);
     link.onMessage = raw => this.receive(link, raw);
     link.onClose = () => this.gone(link);
-    link.send(writeMessage('hello', { v: NET.version, name: this.name, key: this.key }));
+    // The one who joins speaks first, and again until the game is set up: a message sent while the line is
+    // still opening can get lost. The host only talks to someone it has already heard.
+    if (this.host) return;
+    this.hello(link);
+    link.again = setInterval(() => {
+      if (link.ready || this.closed || (link !== this.link && !this.doors.has(link))) clearInterval(link.again);
+      else this.hello(link);
+    }, NET.helloAgainMs);
   }
+  hello(link) { link.send(writeMessage('hello', { v: NET.version, name: this.name, key: this.key })); }
   leaveDoor(link, close) {
     clearTimeout(link.timer);
     this.doors.delete(link);
@@ -74,11 +82,12 @@ export class Session {
   }
   atDoor(link, m) {
     if (m.type !== 'hello') return this.strike(link);
-    if (m.other) { this.leaveDoor(link, true); return this.on.version?.(); }
+    if (m.other) { if (this.host) this.hello(link); this.leaveDoor(link, true); return this.on.version?.(); }
     if (this.friend && this.friend.key !== m.key) { // someone else holds the seat
       if (this.host) link.send(writeMessage('full'));
       return this.leaveDoor(link, true);
     }
+    if (this.host) this.hello(link);
     this.leaveDoor(link, false);
     const old = this.link;
     clearTimeout(old?.timer);
@@ -95,10 +104,18 @@ export class Session {
     if (this.over) return this.tellOver();
     if (!this.host) link.timer = setTimeout(() => this.drop('gone'), NET.helloMs); // until the host sets up the game
     else if (!this.round) this.begin({ ...this.setup, round: 1 });
-    else {
-      this.sendSetup(true);
-      this.startResume();
-    }
+    else this.setUpAgain();
+  }
+  setUpAgain() {
+    this.sendSetup(true);
+    this.startResume();
+  }
+  onHello(m, link) { // they haven't heard our answer yet
+    if (!this.host) return; // ours to them crossed theirs
+    if (m.key !== this.friend.key || (link.hellos = (link.hellos ?? 0) + 1) > NET.hellos) return this.strike();
+    this.hello(link);
+    if (this.over) this.tellOver();
+    else this.setUpAgain();
   }
   sendSetup(resume) { this.send('setup', { expansions: this.expansions, hostColor: this.hostColor, round: this.round, resume }); }
   begin({ expansions, hostColor, round }) {
@@ -124,9 +141,9 @@ export class Session {
     if (m.type === 'full' && !this.host && !link.ready) { this.close(); return this.on.full?.(); }
     if (link !== this.link) return this.atDoor(link, m);
     this.heard = now;
-    const handler = { setup: 'onSetup', move: 'onMove', resign: 'onResign', sync: 'onSync', drawOffer: 'onDrawOffer', drawAnswer: 'onDrawAnswer', rematch: 'onRematch', over: 'onOver', chat: 'onChat', ping: 'save' }[m.type];
-    if (handler) this[handler](m);
-    else this.strike(link); // hello and full come too late now
+    const handler = { hello: 'onHello', setup: 'onSetup', move: 'onMove', resign: 'onResign', sync: 'onSync', drawOffer: 'onDrawOffer', drawAnswer: 'onDrawAnswer', rematch: 'onRematch', over: 'onOver', chat: 'onChat', ping: 'save' }[m.type];
+    if (handler) this[handler](m, link);
+    else this.strike(link); // full comes too late now
   }
   strike(link = this.link) {
     if (!link || ++link.strikes < NET.maxStrikes) return;
@@ -135,8 +152,8 @@ export class Session {
   }
   onSetup(m) {
     if (this.host) return this.strike();
-    if (this.over) return; // ours is on its way to them
     this.link.ready = true;
+    if (this.over) return; // ours is on its way to them
     clearTimeout(this.link.timer);
     if (m.round === this.round) { if (!m.resume) return this.strike(); }
     else if (!this.round || (m.round === this.round + 1 && this.wish && this.result && m.hostColor !== this.hostColor && m.expansions === this.expansions)) this.begin(m);
@@ -344,11 +361,11 @@ export class Session {
     if (!this.link && !this.result && this.awayFor >= NET.claimMs) this.finish('left', 'left', this.table.color);
   }
   onOver(m) {
+    this.link.ready = true;
     const t = this.table, end = this.result;
     if (!t || m.round !== this.round) return this.strike();
     this.stopMending();
     this.stopResuming();
-    this.link.ready = true;
     clearTimeout(this.link.timer);
     t.control.freeze(false);
     const nobody = () => { this.over = 'none'; this.end('lost'); };

@@ -6,7 +6,7 @@ import { Match } from '../../src/game/match.js';
 import { writeMessage } from '../../src/net/protocol.js';
 import { load, unfinished } from '../../src/ui/saved.js';
 import { GAME, PASS } from '../e2e/helpers.js';
-import { cut, pair, refresh, relink } from './online.js';
+import { cut, pair, person, refresh, relink, wire } from './online.js';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -338,4 +338,30 @@ it('damaged or old saves count as nothing', () => {
   const odd = read({ ...good, score: { mine: 'x', theirs: -3 }, game: { mends: '9', over: '<b>', wish: 1, offer: {} }, friend: { ...good.friend, name: '\u202E'.repeat(50) } });
   expect([odd.score, odd.game.mends, odd.game.over, odd.game.wish, odd.game.offer, odd.friend.name]).toEqual([{ mine: 0, theirs: 0 }, 0, null, false, null, 'Friend']);
   vi.unstubAllGlobals();
+});
+it('messages lost while the line is still opening never keep a game from starting, or from picking up again', () => {
+  // Nothing one side sends gets through for the first `ms`. Seen for real on a busy computer.
+  const deaf = (link, ms) => { const { send } = link, until = Date.now() + ms; link.send = t => { if (Date.now() >= until) send(t); }; };
+  for (const who of ['host', 'friend', 'both']) for (const ms of [1, 30, 1000, 4000]) {
+    const mute = (a, b) => { if (who !== 'friend') deaf(a, ms); if (who !== 'host') deaf(b, ms); };
+    const a = person(true), b = person(false), p = { host: a, friend: b, both: [a, b] };
+    [a.link, b.link] = wire(20);
+    mute(a.link, b.link);
+    a.session.knock(a.link);
+    b.session.knock(b.link);
+    wait(7000);
+    expect(b.table, `${who} ${ms}`).not.toBe(null);
+    play(p, GAME.slice(0, 5));
+    same(p);
+    cut(p);
+    [a.link, b.link] = wire(20);
+    mute(a.link, b.link);
+    a.session.knock(a.link);
+    b.session.knock(b.link);
+    wait(7000);
+    play(p, GAME.slice(5));
+    same(p);
+    expect(ends(p)).toEqual(Array(2).fill({ winner: 'w', reason: 'queen' }));
+    expect(a.link.strikes + b.link.strikes, `${who} ${ms}`).toBeLessThan(4);
+  }
 });

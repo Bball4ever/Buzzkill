@@ -123,3 +123,20 @@ it('with a game under way, the one who joined keeps calling with growing gaps, u
   p.calls.at(-1).emit('open');
   expect(typeof seen.at(-1).send).toBe('function');
 });
+it('one refused route does not end a call that gets through another way', async () => {
+  await start(false);
+  const [p] = peers;
+  p.ready();
+  p.emit('error', Object.assign(new Error('bad candidate'), { type: 'webrtc' })); // PeerJS stays open after this one
+  expect(seen).toEqual(['ready']);
+  p.calls[0].emit('open');
+  expect(typeof seen.at(-1).send).toBe('function');
+});
+it('when no route works at all, you still hear about it', async () => {
+  await start(false);
+  peers[0].ready();
+  seen = [];
+  peers[0].emit('error', Object.assign(new Error('bad candidate'), { type: 'webrtc' }));
+  await wait(NET.joinMs + 100);
+  expect(seen).toEqual(['silent']);
+});

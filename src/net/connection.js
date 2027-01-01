@@ -114,7 +114,7 @@ export function connect({ code, id, host, port = 0, on }) {
         for (const [conn, fail] of knocking) if (e.message.includes(conn.peer)) fail(); // that friend left before we were through
         return;
       }
-      if (e.type === 'webrtc') return trouble('blocked');
+      if (e.type === 'webrtc') return; // one route was refused. Another may work, and if none does the call itself fails
       if (!linked) trouble('server'); // network, server-error, socket-error, socket-closed, unavailable-id...
     });
   }
