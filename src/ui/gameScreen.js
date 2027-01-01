@@ -50,7 +50,7 @@ export class GameScreen {
   // players: { w, b } (see players/local.js), names: { w, b }, bottom: colour whose tray sits at the bottom,
   // time: an id from TIMES, clock: what was left on it if this game is being picked up again,
   // online: extras for playing a friend. { winner(end): nodes for the winner screen, menu(): more buttons for the menu,
-  //   chose(value), leaving: what to ask before walking out }
+  //   chose(value), leaving: what to ask before walking out, keeps: the game is saved, so walking out is fine }
   // lesson: for the tutorial. { title, tapped(id): a bug was tapped, ended(), winner() and buttons(): for the winner screen }
   start({ expansions = 'MLP', players, names, bottom = 'w', match = new Match(expansions), online = null, lesson = null, time = 'none', clock = null }) {
     this.stop();
@@ -92,7 +92,7 @@ export class GameScreen {
     clearTimeout(this.toastTimer);
     this.hush();
     if (this.players) for (const p of new Set(Object.values(this.players))) p.stop();
-    this.players = this.match = this.lesson = null;
+    this.players = this.match = this.lesson = this.online = null;
     clearInterval(this.ticker);
     this.clock = null;
     this.busy = this.frozen = this.away = false;
@@ -353,12 +353,12 @@ export class GameScreen {
   }
   async openMenu() {
     const over = !!this.match.result(), token = this.token, color = this.mine ?? this.match.turn; // whoever opened it
-    const choice = await ask({ title: 'Menu', buttons: [{ label: 'Keep playing', value: null, main: true }, ...(this.online?.menu() ?? []), !over && !this.lesson && { label: 'Resign', value: 'resign' }, { label: 'How to Play', value: 'how' }, { label: 'Settings', value: 'settings' }, { label: this.lesson ? 'Leave tutorial' : 'Leave game', value: 'leave' }].filter(Boolean) });
+    const choice = await ask({ title: 'Menu', buttons: [{ label: 'Keep playing', value: null, main: true }, ...(this.online?.menu() ?? []), !over && !this.lesson && { label: 'Resign', value: 'resign' }, { label: 'How to Play', value: 'how' }, { label: 'Settings', value: 'settings' }, { label: this.lesson ? 'Leave tutorial' : this.online?.keeps ? 'Main menu' : 'Leave game', value: 'leave' }].filter(Boolean) });
     if (choice === 'settings') return this.hooks.settings();
     if (choice === 'how') return this.hooks.how();
     if (choice === 'leave') {
-      if (over || this.lesson || await ask({ title: 'Leave this game?', text: this.online?.leaving ?? 'It will not be saved.', buttons: [{ label: 'Stay', value: null }, { label: 'Leave', value: true, main: true }] })) {
-        if (this.online && !this.match.result()) this.resign(this.mine);
+      if (over || this.lesson || this.online?.keeps || await ask({ title: 'Leave this game?', text: this.online?.leaving ?? 'It will not be saved.', buttons: [{ label: 'Stay', value: null }, { label: 'Leave', value: true, main: true }] })) {
+        if (this.online && !this.online.keeps && !this.match.result()) this.resign(this.mine);
         this.hooks.menu();
       }
       return;
@@ -412,7 +412,7 @@ export class GameScreen {
     const { match } = this, end = match.result(), hands = match.hands();
     const name = this.names[match.turn], side = SIDE[match.turn], kind = this.players[match.turn].kind;
     this.status.textContent = this.lesson ? this.lesson.title : end ? 'Game over' : kind === 'bot' ? `${name} is thinking` : this.frozen ? 'Checking the board' : match.turn === this.mine ? `Your turn (${side})` : `${name} (${side}) to move`;
-    const online = Object.values(this.players).some(p => p.kind === 'remote');
+    const online = Object.values(this.players).some(p => p.kind === 'remote' || p.kind === 'mail');
     document.title = online && !end && match.turn === this.mine ? 'Your turn - Buzzkill' : 'Buzzkill';
     this.turnNo.textContent = this.lesson ? 'Tutorial' : `Turn ${match.turnNumber}`;
     const ready = this.myTurn ? new Set(match.moves().filter(m => m.from === null).map(m => m.id[1])) : new Set();

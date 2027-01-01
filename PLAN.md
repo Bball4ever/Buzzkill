@@ -18,6 +18,7 @@ A 3D browser version of the board game Hive. Surround the other player's queen b
 - Step 8: sounds, the winning moment, Low graphics, keyboard play, a loading bar, and the README.
 - Step 9: How to Play, with pictures of every bug's moves, and a hands-on tutorial.
 - Step 10: time limits with clocks, and chat that stays open.
+- Step 11: daily games, sent back and forth as links.
 
 ## 1. Decisions already made
 
@@ -31,8 +32,8 @@ A 3D browser version of the board game Hive. Surround the other player's queen b
 | Look | Chunky 3D hex tiles on a wooden table, with a camera you can turn. Stacked bugs are visibly stacked |
 | Art | Everything built in code. No outside models, image packs, or sound files |
 | Extras in | Bot personalities, quick chat (preset only), rematch |
-| Extras out | Move suggestions, replay, undo button, accounts, rankings, typed chat, saved games you return to days later, spectators |
-| Added later, at the user's request | Tutorial (step 9), time limits (step 10) |
+| Extras out | Move suggestions, replay, undo button, accounts, rankings, typed chat, spectators |
+| Added later, at the user's request | Tutorial (step 9), time limits (step 10), daily games (step 11) |
 | Also in | A "Same Screen" two-player mode, because step 2 needs it for testing and it costs nothing to keep |
 
 Showing where a picked-up bug can legally go is **in**. That is basic controls, not a hint. Suggesting a good move is **out**.
@@ -268,6 +269,14 @@ src/
 - Clocks wait until each side has made its first move, and stand still while two friends are disconnected.
 - Each browser keeps its own player's time and reports it. The other side believes it only up to a little more than it measured itself.
 - Chat sits above your bugs the whole game, with what was said, the phrases and faces, and Mute.
+
+### Step 11: Daily games (done)
+**This step adds** games played over days, with no server and no accounts.
+
+- The whole game is in the link. Each move is its number in the rules module's sorted list of legal moves, so links stay short and can't hold an illegal move. A change to the rules or the links means raising `DAILY.format`.
+- 1, 3 or 7 days for each move, or no limit. When your friend is late you may claim the win. Times come from the two devices, so this relies on trust.
+- A link is checked against your own copy: it may only add your friend's moves, never change yours.
+- Games are kept in the browser. The list on the main menu shows the ones waiting for you first.
 
 ---
 

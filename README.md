@@ -24,6 +24,10 @@ New to it? The main menu has **How to Play**, with every bug's moves in pictures
 
 **Keyboard:** Tab reaches your bugs and the buttons, arrow keys move between spaces, Enter picks, Escape cancels.
 
+## Daily games
+
+Play over days: make a move, then text your friend the link it gives you. They open it, move, and send one back. Games are kept in each browser, so clearing your browser removes them. Opening the newest link brings a game back.
+
 ## Play a friend online
 
 1. Press **Play a Friend**, choose a name and the extra bugs, then **Make a link**.
