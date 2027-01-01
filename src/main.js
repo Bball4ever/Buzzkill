@@ -47,6 +47,7 @@ function addHooks({ app, board, camera, stage }) {
     bot: () => { const p = Object.values(game.players ?? {}).find(x => x.kind === 'bot'); return p ? { lastMs: p.lastMs, thinkMs: p.bot.thinkMs } : null; },
     speak: text => { game.speak(['w', 'b'].find(c => game.players[c].kind === 'bot'), text); return true; },
     sounds: soundsPlayed,
+    line: () => app.online.line?.log() ?? null,
     cursor: board.cursorShown,
     occupied: () => game.match.board().map(c => `${c.q},${c.r}`),
     party: () => game.partying,
