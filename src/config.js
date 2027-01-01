@@ -106,6 +106,8 @@ export const NET = {
   mends: 3, // times a game may be put back together before giving up
   doors: 4, // people who may be knocking at once
   helloMs: 10_000,
+  helloAgainMs: 1500, // the one who joins says hello this often until the host answers, in case one got lost
+  hellos: 12, // more than this many is a nuisance
   mendMs: 15_000,
   pingMs: 5000,
   silentMs: 60_000, // no word for this long means they're gone. Generous, because phones pause hidden tabs
