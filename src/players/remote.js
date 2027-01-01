@@ -10,6 +10,7 @@ export function remotePlayer(session) {
     turn() { session.theirTurn(); },
     moved(text, match) { session.moved(text, match); },
     ended(end, match) { session.ended(end, match); },
+    quiet() { return session.quiet; },
     stop() { session.unseat(table); },
   };
 }

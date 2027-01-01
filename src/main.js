@@ -55,6 +55,8 @@ function addHooks({ app, board, camera, stage }) {
       game.start({ match: Match.fromText(`1|MLP|${moves}|`), players: { w: localPlayer(), b: bot }, names: { w: 'You', b: bot.bot.name } });
     },
     showAll: text => { game.speak('b', text); game.confirmBar.hidden = false; },
+    clock: () => game.clock?.snapshot() ?? null,
+    setClock: (color, ms) => game.clock.set(color, ms),
     sounds: soundsPlayed,
     line: () => app.online.line?.log() ?? null,
     cursor: board.cursorShown,

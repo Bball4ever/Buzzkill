@@ -1,5 +1,6 @@
 // One game on screen: turns taps into moves for the match, and shows what the match says.
-import { BUG_NAMES, CAMERA, UI, WIN } from '../config.js';
+import { BUG_NAMES, CAMERA, CLOCK, TIMES, UI, WIN } from '../config.js';
+import { Clock, clockText } from '../game/clock.js';
 import { Match } from '../game/match.js';
 import { createConfetti } from './confetti.js';
 import { ask, closeDialog } from './dialog.js';
@@ -47,12 +48,16 @@ export class GameScreen {
   }
 
   // players: { w, b } (see players/local.js), names: { w, b }, bottom: colour whose tray sits at the bottom,
+  // time: an id from TIMES, clock: what was left on it if this game is being picked up again,
   // online: extras for playing a friend. { winner(end): nodes for the winner screen, menu(): more buttons for the menu,
   //   chose(value), leaving: what to ask before walking out }
   // lesson: for the tutorial. { title, tapped(id): a bug was tapped, ended(), winner() and buttons(): for the winner screen }
-  start({ expansions = 'MLP', players, names, bottom = 'w', match = new Match(expansions), online = null, lesson = null }) {
+  start({ expansions = 'MLP', players, names, bottom = 'w', match = new Match(expansions), online = null, lesson = null, time = 'none', clock = null }) {
     this.stop();
     Object.assign(this, { players, names, match, online, lesson });
+    const limit = TIMES.find(t => t.id === time);
+    this.clock = limit?.minutes ? new Clock(limit, clock) : null;
+    if (this.clock) this.ticker = setInterval(() => this.tick(), CLOCK.tickMs);
     this.root.hidden = false;
     this.winner.hidden = true;
     this.bottomTray.hidden = false;
@@ -68,8 +73,12 @@ export class GameScreen {
     const control = {
       match: live(() => this.match),
       end: live(end => this.conclude(end, { overrule: true })),
-      freeze: live(on => { this.frozen = on; if (on) this.clearSelection(); this.refresh(); }),
+      freeze: live(on => { this.frozen = on; this.holdClock(); if (on) this.clearSelection(); this.refresh(); }),
       replace: live(next => this.replace(next)),
+      left: live(c => (this.clock ? Math.round(this.clock.read(c)) : null)),
+      setLeft: live((c, ms) => this.clock?.set(c, ms)),
+      refund: live((c, ms) => this.clock?.refund(c, ms)),
+      clock: live(() => this.clock?.snapshot() ?? null),
     };
     for (const c of ['w', 'b']) players[c].start?.(c, live(move => this.submit(c, move)), live(text => this.speak(c, text)), control);
     this.next();
@@ -84,7 +93,9 @@ export class GameScreen {
     this.hush();
     if (this.players) for (const p of new Set(Object.values(this.players))) p.stop();
     this.players = this.match = this.lesson = null;
-    this.busy = this.frozen = false;
+    clearInterval(this.ticker);
+    this.clock = null;
+    this.busy = this.frozen = this.away = false;
     this.toast.hidden = true;
     this.setNotice(null);
     this.winner.replaceChildren();
@@ -190,8 +201,10 @@ export class GameScreen {
   // The one way in for every kind of player. False when it is not their turn or the move is illegal.
   submit(color, move) {
     if (!this.match || this.busy || color !== this.match.turn) return false;
+    if (this.outOfTime(color)) { this.tick(); return false; }
     const path = this.match.path(move);
     if (!path || !this.match.play(move)) return false;
+    this.clock?.done(color);
     this.tell('moved', this.match.history.at(-1), typeof move === 'string' ? null : move);
     this.after(move, path);
     return true;
@@ -229,15 +242,43 @@ export class GameScreen {
       }, UI.passDelayMs);
       return;
     }
+    if (match.ply >= CLOCK.freeMoves) this.clock?.start(color);
     if (!this.lesson && match.mustPlaceQueen() && this.players[color].kind === 'local') this.say(`${this.names[color]} (${SIDE[color]}) must place the queen now.`);
     if (moved && color === this.mine) sound('turn');
     if (token === this.token) this.players[color].turn(match);
   }
+  // --- time ---
+  outOfTime(color) { // a friend's last move may still be on its way, so they get a little longer here
+    const p = this.players[color];
+    return !!this.clock && this.clock.read(color) <= (p.kind === 'remote' ? -CLOCK.graceMs : 0) && !p.quiet?.();
+  }
+  tick() {
+    if (!this.match || !this.clock) return;
+    const color = this.clock.running;
+    if (color && !this.clock.held && !this.match.result() && this.outOfTime(color)) this.conclude({ reason: 'time', by: color });
+    this.showClocks();
+  }
+  holdClock(away = this.away) { // nobody loses time while the two screens can't talk
+    this.away = away;
+    this.clock?.hold(this.frozen || away);
+  }
+  showClocks() {
+    for (const c of ['w', 'b']) {
+      const { time } = this.trays[c], ms = this.clock?.read(c);
+      time.hidden = !this.clock;
+      if (!this.clock) continue;
+      const text = clockText(ms);
+      if (time.textContent !== text) time.textContent = text;
+      time.classList.toggle('danger', ms < CLOCK.lowMs);
+    }
+  }
+
   finish(fresh = true, party = false) { // fresh: it ended just now. party: with a bug landing
     this.endParty(); // an online ending can be overruled while the last one is still being celebrated
     this.clearSelection();
     this.board.setCursor(null);
     closeDialog();
+    this.clock?.stop();
     const end = this.match.result(), { winner, reason } = end;
     this.tell('ended', end);
     this.hooks.ended?.(end, this.players);
@@ -250,6 +291,7 @@ export class GameScreen {
       left: () => (end.by === this.mine ? `You were gone too long, so ${friend} took the win.` : `${friend} was gone too long.`),
       broken: () => 'The two boards stopped matching, so nobody wins this one.',
       queen: () => `${SIDE[other(winner)]}'s queen is surrounded.`,
+      time: () => `${this.names[end.by]} (${SIDE[end.by]}) ran out of time.`,
       resign: () => `${this.names[end.by]} (${SIDE[end.by]}) resigned.`,
       bothQueens: () => 'Both queens were surrounded at once.',
       repetition: () => 'The same position came up 3 times.',
@@ -335,6 +377,8 @@ export class GameScreen {
     this.token++;
     this.busy = this.frozen = false;
     this.match = match;
+    this.clock?.stop();
+    this.holdClock();
     closeDialog();
     this.clearSelection();
     this.winner.hidden = true;
@@ -354,16 +398,17 @@ export class GameScreen {
 
   // --- drawing ---
   buildTray(color, box) {
-    const buttons = new Map(), sides = el('span', { class: 'queen' });
+    const buttons = new Map(), sides = el('span', { class: 'queen' }), time = el('span', { class: 'clock', role: 'timer', 'aria-label': `${SIDE[color]}'s time`, hidden: true });
     for (const type of Object.keys(this.match.hands()[color])) {
       buttons.set(type, el('button', { type: 'button', class: 'bug-button', 'aria-pressed': 'false', onclick: () => this.pickFromHand(color, type) }, bugIcon(type, color), el('span', { class: 'count' })));
     }
     box.replaceChildren(
-      el('div', { class: 'who' }, el('span', { class: 'name' }, `${this.names[color]} (${SIDE[color]})`), sides),
+      el('div', { class: 'who' }, el('span', { class: 'name' }, `${this.names[color]} (${SIDE[color]})`), time, sides),
       el('div', { class: 'tray', role: 'group', 'aria-label': `${SIDE[color]} bugs in hand` }, ...buttons.values()));
-    this.trays[color] = { box, buttons, sides };
+    this.trays[color] = { box, buttons, sides, time };
   }
   refresh() {
+    this.showClocks();
     const { match } = this, end = match.result(), hands = match.hands();
     const name = this.names[match.turn], side = SIDE[match.turn], kind = this.players[match.turn].kind;
     this.status.textContent = this.lesson ? this.lesson.title : end ? 'Game over' : kind === 'bot' ? `${name} is thinking` : this.frozen ? 'Checking the board' : match.turn === this.mine ? `Your turn (${side})` : `${name} (${side}) to move`;

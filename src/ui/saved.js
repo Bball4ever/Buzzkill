@@ -1,5 +1,5 @@
 // Online games you are in, kept in this browser so a refresh, a dropped line or a closed tab doesn't lose them.
-import { NET } from '../config.js';
+import { NET, TIMES } from '../config.js';
 import { Match } from '../game/match.js';
 import { cleanName, isCode } from '../net/protocol.js';
 import { EXPANSIONS } from '../rules/notation.js';
@@ -7,6 +7,8 @@ import { EXPANSIONS } from '../rules/notation.js';
 const TAB = 'buzzkill.tab', START = 'buzzkill.online.';
 const keyOf = (code, host) => `${START}${code}.${host ? 'host' : 'friend'}`; // both can be on one computer
 const count = (v, or = 0) => (Number.isSafeInteger(v) && v >= 0 && v <= 99_999 ? v : or);
+const timeOf = v => (TIMES.some(t => t.id === v) ? v : 'none');
+const clockOf = c => (Number.isFinite(c?.w) && Number.isFinite(c?.b) ? { w: c.w, b: c.b } : null);
 const isColor = c => c === 'w' || c === 'b';
 
 // A usable saved game, or null for anything damaged or too old.
@@ -17,21 +19,21 @@ function check(text, code, host) {
   const base = { code, host, key: g.key, name: cleanName(g.name, ''), round: count(g.round), setup: null };
   if (host) {
     if (!EXPANSIONS.includes(g.setup?.expansions) || !isColor(g.setup.hostColor)) return null;
-    base.setup = { expansions: g.setup.expansions, hostColor: g.setup.hostColor };
+    base.setup = { expansions: g.setup.expansions, hostColor: g.setup.hostColor, time: timeOf(g.setup.time) };
   }
   if (!base.round) return base; // not started yet
   const match = Match.fromText(g.text), s = g.score ?? {}, o = g.game ?? {};
   if (!match || !isColor(g.hostColor) || !isCode(g.friend?.key)) return null;
   if (g.end && !match.conclude(g.end, { overrule: true })) return null;
   return {
-    ...base, match, expansions: match.expansions, hostColor: g.hostColor,
+    ...base, match, expansions: match.expansions, hostColor: g.hostColor, time: timeOf(g.time), clock: clockOf(g.clock),
     friend: { key: g.friend.key, name: cleanName(g.friend.name) },
     score: { mine: count(s.mine), theirs: count(s.theirs) },
     heard: Number.isFinite(g.heard) ? Math.min(g.heard, Date.now()) : g.at,
     game: {
       mends: count(o.mends), nextOffer: count(o.nextOffer), wish: o.wish === true,
       resignedAt: count(o.resignedAt, null), offer: count(o.offer, null), answered: count(o.answered, null),
-      over: ['left', 'none', 'broken'].includes(o.over) ? o.over : null,
+      over: ['left', 'none', 'broken', 'flag', 'late'].includes(o.over) ? o.over : null,
     },
   };
 }

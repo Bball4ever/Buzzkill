@@ -100,7 +100,7 @@ it('a resignation that got lost is said again, and crossing ones still settle th
   }
 });
 it('reconnecting is no undo button, and made-up moves of ours are refused', () => {
-  const back = (p, moves, why = 'resume') => say(p, 'sync', { round: 1, text: `1|MLP|${moves.join(';')}|`, hash: H, why });
+  const back = (p, moves, why = 'resume') => say(p, 'sync', { round: 1, text: `1|MLP|${moves.join(';')}|`, hash: H, why, left: null });
   for (const refreshed of [false, true]) {
     const start = () => {
       const p = pair();
@@ -289,7 +289,7 @@ it('a friend cannot start a new round alone', () => {
   for (const round of [1, 2, 3]) say(p, 'rematch', { round, yes: true });
   wait();
   expect(p.host.session.round).toBe(1);
-  p.host.link.send(writeMessage('setup', { expansions: '', hostColor: 'b', round: 2, resume: false }));
+  p.host.link.send(writeMessage('setup', { expansions: '', hostColor: 'b', round: 2, resume: false, time: 'none' }));
   wait();
   expect(p.friend.session.round).toBe(1);
   expect(p.friend.link.strikes).toBe(1);

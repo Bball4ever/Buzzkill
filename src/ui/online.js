@@ -36,8 +36,8 @@ export class Online {
     this.visit = 0; // changes with every hang-up, so anything still on its way knows to quit
     this.session = this.line = this.letGo = this.seat = null;
     if (param('claim')) NET.claimMs = param('claim');
-    this.chat = createChat(id => { this.session.chat(id); this.say(id, this.mine); });
-    app.game.mid.append(this.chat.root);
+    this.chat = createChat(id => { this.session.chat(id); this.chat.add('You', id); });
+    app.game.bottom.prepend(this.chat.root);
     addEventListener('hashchange', () => this.openLink());
   }
   get name() { return cleanName(readStore(NAME_KEY), ''); }
@@ -72,11 +72,12 @@ export class Online {
       this.nameBox(),
       app.bugSwitches(),
       pick('Who plays White? White goes first.', 'white', [['random', 'Random'], ['me', 'You'], ['friend', 'Friend']], this.white, v => { this.white = v; }),
+      app.timePicker(),
       el('div', { class: 'choices' }, button('Back', () => app.showMenu()), button('Make a link', () => this.invite(), { class: 'main' })));
   }
   invite() {
     const white = this.white === 'random' ? (Math.random() < 0.5 ? 'me' : 'friend') : this.white;
-    this.waitForFriend({ code: randomCode(), key: randomCode(), setup: { expansions: this.app.expansions, hostColor: white === 'me' ? 'w' : 'b' } });
+    this.waitForFriend({ code: randomCode(), key: randomCode(), setup: { expansions: this.app.expansions, hostColor: white === 'me' ? 'w' : 'b', time: this.app.setup.time } });
   }
   waitForFriend({ code, key, setup }) {
     const link = `${location.origin}${location.pathname}${location.search}#play=${code}`;
@@ -158,12 +159,12 @@ export class Online {
         lost: live(() => (session.round ? this.line.redial() : trouble('gone'))),
         save: live(() => letGo && save(code, session.snapshot())),
         away: live(() => this.away()),
-        back: live(() => { this.calm(); this.showRematch(); }),
+        back: live(() => { this.app.game.holdClock(false); this.calm(); this.showRematch(); }),
         offer: live(open => this.showOffer(open)),
         declined: live(() => this.app.game.say(`${this.friend} turned down the draw.`)),
         rematch: live(() => this.showRematch()),
         left: live(() => { this.calm(); this.showRematch(); }),
-        chat: live(id => { if (!this.chat.muted) this.say(id, this.mine === 'w' ? 'b' : 'w'); }),
+        chat: live(id => { if (this.chat.muted) return; this.chat.add(this.friend, id); this.app.game.speak(this.mine === 'w' ? 'b' : 'w', chatBubble(id)); }),
       },
     });
     this.line = connect({
@@ -173,7 +174,7 @@ export class Online {
     if (saved) session.resume();
     else session.save();
   }
-  play({ expansions, mine, name, match }) { // also every rematch
+  play({ expansions, mine, name, match, time, clock }) { // also every rematch
     const theirs = mine === 'w' ? 'b' : 'w', { app, session } = this;
     this.mine = mine;
     this.again = null;
@@ -182,7 +183,7 @@ export class Online {
     this.chat.reset(true, this.chat.muted);
     app.page.hidden = true;
     app.game.start({
-      expansions, match, bottom: mine,
+      expansions, match, time, clock, bottom: mine,
       names: { [mine]: 'You', [theirs]: name },
       players: { [mine]: localPlayer(), [theirs]: remotePlayer(session) },
       online: {
@@ -200,6 +201,7 @@ export class Online {
     this.app.game.setNotice(null);
   }
   away() {
+    this.app.game.holdClock(true);
     this.line.redial();
     this.showRematch();
     if (this.app.game.match.result() || this.session.friendLeft) return;
@@ -248,5 +250,4 @@ export class Online {
     this.offerOpen = false;
     session.answerDraw(!!yes);
   }
-  say(id, color) { this.app.game.speak(color, chatBubble(id)); }
 }
