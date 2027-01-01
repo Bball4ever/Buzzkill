@@ -89,3 +89,27 @@ export const BOTS = [
     openings: ['SQA', 'GQA', 'SGQ', 'BQA', 'LQA', 'PQA', 'PSQ', 'MQA', 'GSQ'],
   },
 ];
+
+// Playing a friend. Two browsers talk directly; a matchmaking server only introduces them.
+export const NET = {
+  version: '1', // raise this whenever the rules or the messages change, so mixed versions are told to refresh
+  idPrefix: 'buzzkill-',
+  server: {}, // empty = the free PeerJS cloud server. Or { host, port, path, secure } for your own
+  iceServers: [{ urls: 'stun:stun.l.google.com:19302' }], // helps the two browsers find each other
+  relays: [], // optional paid or self-hosted TURN servers, for networks that refuse direct links: { urls, username, credential }
+  maxName: 16,
+  maxMessage: 32_768, // characters
+  maxMoves: 5000,
+  maxStrikes: 20, // bad messages before we hang up
+  rate: { burst: 40, perSecond: 10 }, // messages over this count as bad ones
+  queue: 8, // moves we hold while the board is still busy
+  mends: 3, // times a game may be put back together before giving up
+  doors: 4, // people who may be knocking at once
+  helloMs: 10_000,
+  mendMs: 15_000,
+  pingMs: 5000,
+  silentMs: 60_000, // no word for this long means they're gone. Generous, because phones pause hidden tabs
+  serverMs: 12_000, // reaching the matchmaking server
+  joinMs: 20_000, // reaching the friend
+  retryMs: [1000, 2000, 4000, 8000, 15_000], // growing gaps between tries
+};
