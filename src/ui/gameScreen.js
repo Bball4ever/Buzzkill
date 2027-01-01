@@ -157,7 +157,7 @@ export class GameScreen {
     const color = match.turn;
     if (match.moves()[0].pass) { // stuck: pass by itself
       this.busy = true;
-      this.say(`${this.names[color]} (${SIDE[color]}) has no legal move. Turn passed.`);
+      this.say(`${this.names[color]} (${SIDE[color]}) ${this.names[color] === 'You' ? 'have' : 'has'} no legal move. Turn passed.`);
       this.passTimer = setTimeout(() => {
         match.play({ pass: true });
         this.tell('moved', 'pass');
@@ -167,7 +167,7 @@ export class GameScreen {
       }, UI.passDelayMs);
       return;
     }
-    if (match.mustPlaceQueen()) this.say(`${this.names[color]} (${SIDE[color]}) must place the queen now.`);
+    if (match.mustPlaceQueen() && this.players[color].kind === 'local') this.say(`${this.names[color]} (${SIDE[color]}) must place the queen now.`);
     if (token === this.token) this.players[color].turn(match);
   }
   finish() {
@@ -183,7 +183,7 @@ export class GameScreen {
       agreed: () => 'Both players agreed to a draw.',
     }[reason]();
     this.winner.replaceChildren(
-      el('h2', {}, winner ? `${this.names[winner]} wins!` : "It's a draw"),
+      el('h2', {}, winner ? `${this.names[winner]} ${this.names[winner] === 'You' ? 'win' : 'wins'}!` : "It's a draw"),
       el('p', {}, why),
       el('div', { class: 'choices' }, button('Play again', () => this.hooks.again(), { class: 'main' }), button('Main menu', () => this.hooks.menu())));
     this.winner.hidden = false;
@@ -239,7 +239,8 @@ export class GameScreen {
   }
   refresh() {
     const { match } = this, end = match.result(), hands = match.hands();
-    this.status.textContent = end ? 'Game over' : `${this.names[match.turn]} (${SIDE[match.turn]}) to move`;
+    const name = this.names[match.turn], side = SIDE[match.turn], kind = this.players[match.turn].kind;
+    this.status.textContent = end ? 'Game over' : kind === 'bot' ? `${name} is thinking` : name === 'You' ? `Your turn (${side})` : `${name} (${side}) to move`;
     this.turnNo.textContent = `Turn ${match.turnNumber}`;
     const ready = this.myTurn ? new Set(match.moves().filter(m => m.from === null).map(m => m.id[1])) : new Set();
     for (const c of ['w', 'b']) {

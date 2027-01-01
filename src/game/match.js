@@ -11,6 +11,7 @@ export class Match {
   #end = null; // { winner: 'w' | 'b' | null, reason }
   #legal = null;
   #texts = null;
+  #packed = []; // the same moves as history, in the engine's own form
 
   constructor(expansions = '') { // one of EXPANSIONS, letters in M, L, P order
     if (!EXPANSIONS.includes(expansions)) throw new Error(`unknown expansions ${expansions}`);
@@ -49,6 +50,7 @@ export class Match {
     if (!hit) return false;
     this.#engine.play(hit.packed);
     this.#legal = this.#texts = null;
+    this.#packed.push(hit.packed);
     this.history.push(moveText(hit.move));
     const times = this.#count(), won = this.#engine.result();
     if (won === 'draw') this.#end = { winner: null, reason: 'bothQueens' };
@@ -82,6 +84,12 @@ export class Match {
     return m;
   }
 
+  // A separate engine at this position, plus the hash of every position so far. For bots to think with.
+  forBot() {
+    const engine = new Engine(this.expansions), seen = [[engine.ha, engine.hb]];
+    for (const m of this.#packed) { engine.play(m); seen.push([engine.ha, engine.hb]); }
+    return { engine, seen };
+  }
   #find(move) { // the matching legal move, or undefined
     if (this.#end) return undefined;
     const text = typeof move === 'string' ? move : isMove(move) ? moveText(move) : null;

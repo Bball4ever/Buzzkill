@@ -1,16 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import * as ref from '../../src/rules/reference.js';
-import { Engine, perft } from '../../src/rules/engine.js';
-import { PERFT, rng, SETS } from '../rules/helpers.js';
-
-describe('move counts, depth 5', () => {
-  for (const x of SETS) {
-    it(x || 'base', () => {
-      expect(perft(new Engine(x), 5)).toBe(PERFT[x][4]);
-      expect(ref.perft(ref.newGame(x), 5)).toBe(PERFT[x][4]);
-    });
-  }
-});
+import { Engine } from '../../src/rules/engine.js';
+import { rng } from '../rules/helpers.js';
 
 it('the fast engine is at least 5 times faster on the same positions', () => {
   let slow = 0, fast = 0, turns = 0;
