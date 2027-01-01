@@ -16,6 +16,7 @@ A 3D browser version of the board game Hive. Surround the other player's queen b
 - Step 6: play a friend by link, browser to browser, with every move checked on both sides.
 - Step 7: games survive refreshes and dropped lines, plus quick chat, draw offers and rematches.
 - Step 8: sounds, the winning moment, Low graphics, keyboard play, a loading bar, and the README.
+- Step 9: How to Play, with pictures of every bug's moves, and a hands-on tutorial.
 
 ## 1. Decisions already made
 
@@ -249,6 +250,14 @@ src/
 - Final pass: play every mode from start to finish, fix what breaks, and list anything left.
 
 **Done when** CI is green, no errors appear in the console in any mode, and the "what to try" list is written.
+
+### Step 9: How to Play and the tutorial (done)
+**This step adds** a way to learn the game from inside it.
+
+- How to Play on the main menu, and in the Menu during a game: the rules, and how all 8 bugs move, extra bugs included.
+- The pictures ask the rules module where each bug can go, so they can't be wrong.
+- Tutorial on the main menu: 13 short lessons on the real table, ending with a win. A wrong answer can be tried again, and any lesson can be skipped.
+- Words, positions and lessons all live in `src/ui/lessons.js`.
 
 ---
 

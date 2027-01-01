@@ -21,5 +21,6 @@ export function ask({ title, text, body, buttons }) {
     box.addEventListener('cancel', e => { e.preventDefault(); close(null); });
     document.body.append(box);
     box.showModal();
+    box.scrollTop = 0; // a long one starts at the top, not at its focused button
   });
 }

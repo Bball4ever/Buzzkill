@@ -7,11 +7,13 @@ import { watchSpeed } from '../view/fps.js';
 import { ask } from './dialog.js';
 import { el } from './dom.js';
 import { GameScreen } from './gameScreen.js';
+import { howToPlay } from './howTo.js';
 import { bugIcon } from './icons.js';
 import { Online } from './online.js';
 import { attachKeys } from './keys.js';
 import { LINES } from '../bots/lines.js';
 import { portrait } from './portraits.js';
+import { startTutorial } from './tutorial.js';
 import { addResult, recordText } from './record.js';
 
 export const button = (label, onclick, props = {}) => el('button', { type: 'button', onclick, ...props }, label);
@@ -27,7 +29,7 @@ export class App {
     root.append(this.page);
     this.game = new GameScreen({
       root, stage, camera, board, settings,
-      hooks: { again: () => this.begin(), menu: () => this.showMenu(), settings: () => this.showSettings(),
+      hooks: { again: () => this.begin(), menu: () => this.showMenu(), settings: () => this.showSettings(), how: () => this.showRules(),
         ended: (end, players) => this.keepScore(end, players) },
     });
     this.online = new Online(this);
@@ -55,13 +57,20 @@ export class App {
   showMenu() {
     this.game.stop();
     this.online.leave();
-    const choices = el('div', { class: 'choices tall' }, button('Play a Bot', () => this.showBots(), { class: 'main' }), button('Play a Friend', () => this.online.showSetup()), button('Same Screen', () => this.showSetup('same')), button('Settings', () => this.showSettings()));
+    const choices = el('div', { class: 'choices tall' }, button('Play a Bot', () => this.showBots(), { class: 'main' }), button('Play a Friend', () => this.online.showSetup()), button('Same Screen', () => this.showSetup('same')),
+      el('div', { class: 'pair' }, button('How to Play', () => this.showHowTo()), button('Tutorial', () => startTutorial(this))), button('Settings', () => this.showSettings()));
     this.show(
       el('h1', {}, 'Buzzkill'),
       el('p', {}, "Trap the other queen before they trap yours."),
       choices);
     this.online.offerReturn(choices);
   }
+  showHowTo() {
+    this.show(el('h1', {}, 'How to Play'), howToPlay(),
+      el('div', { class: 'choices stay' }, button('Back', () => this.showMenu()), button('Try the tutorial', () => startTutorial(this), { class: 'main' })));
+    this.page.scrollTop = 0;
+  }
+  showRules() { return ask({ title: 'How to Play', body: howToPlay(), buttons: [{ label: 'Back to the game', value: true, main: true }] }); }
   showBots() {
     this.show(
       el('h1', {}, 'Pick an opponent'),

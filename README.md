@@ -18,6 +18,8 @@ Once GitHub Pages is on (below), the game lives at https://bball4ever.github.io/
 
 Pink spaces are where a Pillbug can throw a bug.
 
+New to it? The main menu has **How to Play**, with every bug's moves in pictures, and a **Tutorial** you play through.
+
 **View:** drag to turn it, pinch or scroll to zoom, two fingers or right drag to move it. Lost? Press **Re-center**.
 
 **Keyboard:** Tab reaches your bugs and the buttons, arrow keys move between spaces, Enter picks, Escape cancels.
