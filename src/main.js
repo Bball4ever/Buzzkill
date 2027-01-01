@@ -1,4 +1,5 @@
 import { BOTS } from './config.js';
+import { readDaily, writeDaily } from './game/daily.js';
 import { Match } from './game/match.js';
 import { localPlayer } from './players/local.js';
 import { setupSound, soundsPlayed } from './ui/sound.js';
@@ -25,6 +26,7 @@ export async function start(progress) {
   const settings = createSettings(), app = new App({ root, stage, camera, board, settings });
   setupSound(() => settings.get('sound'));
   if (location.hash.startsWith('#play=')) app.online.openLink(); // came here through a friend's link
+  else if (location.hash.startsWith('#daily=')) app.daily.openLink(); // or with a move in a daily game
   else app.showMenu();
   if (test) addHooks({ app, board, camera, stage });
   else app.watchSpeed(); // not in tests, which draw without a graphics card
@@ -57,6 +59,9 @@ function addHooks({ app, board, camera, stage }) {
     showAll: text => { game.speak('b', text); game.confirmBar.hidden = false; },
     clock: () => game.clock?.snapshot() ?? null,
     setClock: (color, ms) => game.clock.set(color, ms),
+    later(days) { // pretend every daily game was last touched this long ago
+      for (const k of Object.keys(localStorage)) if (k.startsWith('buzzkill.daily.')) { const s = JSON.parse(localStorage[k]), g = readDaily(s.link); localStorage[k] = JSON.stringify({ ...s, link: writeDaily({ ...g, at: g.at - days * 86_400_000 }) }); }
+    },
     sounds: soundsPlayed,
     line: () => app.online.line?.log() ?? null,
     cursor: board.cursorShown,

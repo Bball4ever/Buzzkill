@@ -9,6 +9,7 @@ import { button, pick } from './app.js';
 import { chatBubble, createChat } from './chat.js';
 import { ask, closeDialog } from './dialog.js';
 import { el } from './dom.js';
+import { linkBox, linkTo } from './linkBox.js';
 import { forget, isLocked, load, lock, save, thisTab, unfinished } from './saved.js';
 import { readStore, writeStore } from './settings.js';
 
@@ -80,16 +81,10 @@ export class Online {
     this.waitForFriend({ code: randomCode(), key: randomCode(), setup: { expansions: this.app.expansions, hostColor: white === 'me' ? 'w' : 'b', time: this.app.setup.time } });
   }
   waitForFriend({ code, key, setup }) {
-    const link = `${location.origin}${location.pathname}${location.search}#play=${code}`;
-    const box = el('input', { type: 'text', readOnly: true, value: link, 'aria-label': 'Game link', onfocus: e => e.target.select() });
-    const copy = button('Copy', async () => {
-      try { await navigator.clipboard.writeText(link); } catch { box.select(); document.execCommand('copy'); }
-      copy.textContent = 'Copied';
-    }, { class: 'main' });
     const state = el('p', { role: 'status' }, 'Getting your link ready...'), note = el('p', { role: 'alert', class: 'note' });
     this.app.show(
       el('h1', {}, 'Send this link'),
-      el('div', { class: 'link' }, box, copy, navigator.share && button('Share', () => navigator.share({ title: 'Buzzkill', text: 'Play me at Buzzkill', url: link }).catch(() => {}))),
+      linkBox(linkTo(`play=${code}`)),
       state, note,
       el('div', { class: 'choices' }, button('Cancel', () => this.app.showMenu())));
     history.replaceState(null, '', `#play=${code}`); // so a refresh comes back here

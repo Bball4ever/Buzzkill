@@ -45,6 +45,13 @@ export const CLOCK = {
   graceMs: 3000, // how long past zero a friend's clock goes here before they lose, in case their move is on its way
   quietMs: 12_000, // nothing heard for this long: the line may be down, so don't call time on them yet
 };
+// Daily games, sent back and forth as links.
+export const DAILY = {
+  format: '1', // raise when links change, or when the rules do
+  days: [{ id: 1, name: '1 day' }, { id: 3, name: '3 days' }, { id: 7, name: '7 days' }, { id: 0, name: 'No limit' }],
+  maxLink: 4000, // characters
+  keepMs: 60 * 86_400_000, // a finished game older than this is forgotten
+};
 export const BUG_NAMES = { Q: 'Queen', B: 'Beetle', S: 'Spider', G: 'Grasshopper', A: 'Ant', M: 'Mosquito', L: 'Ladybug', P: 'Pillbug' };
 export const BOT = {
   minThinkMs: 400, // never snap back faster than this

@@ -4,6 +4,7 @@ import { botPlayer } from '../players/bot.js';
 import { localPlayer } from '../players/local.js';
 import { attachInput } from '../view/input.js';
 import { watchSpeed } from '../view/fps.js';
+import { Daily } from './daily.js';
 import { ask } from './dialog.js';
 import { el } from './dom.js';
 import { GameScreen } from './gameScreen.js';
@@ -33,6 +34,7 @@ export class App {
         ended: (end, players) => this.keepScore(end, players) },
     });
     this.online = new Online(this);
+    this.daily = new Daily(this);
     attachInput(stage.engine.getRenderingCanvas(), camera, (x, y, pointer) => this.game.tapAt(x, y, pointer));
     attachKeys(this);
     const apply = () => { stage.setLow(settings.get('graphics') === 'low'); const on = settings.get('reducedMotion'); board.setReducedMotion(on); camera.setReducedMotion(on); };
@@ -57,7 +59,7 @@ export class App {
   showMenu() {
     this.game.stop();
     this.online.leave();
-    const choices = el('div', { class: 'choices tall' }, button('Play a Bot', () => this.showBots(), { class: 'main' }), button('Play a Friend', () => this.online.showSetup()), button('Same Screen', () => this.showSetup('same')),
+    const choices = el('div', { class: 'choices tall' }, button('Play a Bot', () => this.showBots(), { class: 'main' }), button('Play a Friend', () => this.online.showSetup()), this.daily.menuButton(), button('Same Screen', () => this.showSetup('same')),
       el('div', { class: 'pair' }, button('How to Play', () => this.showHowTo()), button('Tutorial', () => startTutorial(this))), button('Settings', () => this.showSettings()));
     this.show(
       el('h1', {}, 'Buzzkill'),
