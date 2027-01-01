@@ -21,10 +21,10 @@ export function createBoard(stage) {
     const m = new StandardMaterial(kind, scene);
     m.disableLighting = true;
     m.emissiveColor = Color3.FromHexString(VIEW.mark[kind]);
-    m.alpha = VIEW.mark.alpha;
+    m.alpha = kind === 'last' || kind === 'trail' ? VIEW.mark.soft : VIEW.mark.alpha;
     return m;
   };
-  const markBase = { walk: walkMark(scene), throw: throwMark(scene), ring: ringMark(scene), cursor: ringMark(scene) };
+  const markBase = { walk: walkMark(scene), throw: throwMark(scene), ring: ringMark(scene), cursor: ringMark(scene), last: ringMark(scene), trail: walkMark(scene) };
   for (const kind of Object.keys(markBase)) {
     markBase[kind].material = markSkin(kind);
     markBase[kind].setEnabled(false);
@@ -32,7 +32,7 @@ export function createBoard(stage) {
   const models = new Map(); // 'wQ' -> hidden original
   const pieces = new Map(); // id -> { mesh, q, r, level }
   const heights = new Map();
-  let cursor = null, marks = [], run = null, lifted = null, ghost = null, reduced = false;
+  let cursor = null, marks = [], last = [], run = null, lifted = null, ghost = null, reduced = false;
 
   function model(id) {
     const kind = id.slice(0, 2);
@@ -168,6 +168,20 @@ export function createBoard(stage) {
       });
       stage.draw();
     },
+    // Where the last move went from and to, softly. null takes it away.
+    setLast(move) {
+      for (const m of last) m.dispose();
+      last = [['trail', move?.from], ['last', move?.to]].filter(([, cell]) => cell).map(([kind, cell]) => {
+        const [q, r] = cell.split(',').map(Number), m = markBase[kind].clone(kind), w = hexToWorld(q, r), h = heights.get(cell) || 0;
+        m.setEnabled(true);
+        m.isPickable = false;
+        m.position.set(w.x, h * H + (kind === 'last' ? 0.02 : h ? 0.3 : VIEW.mark.lift / 2), w.z);
+        m.metadata = { last: cell };
+        return m;
+      });
+      stage.draw();
+    },
+    lastShown: () => last.map(m => ({ cell: m.metadata.last, kind: m.name })),
     // Where the arrow keys are: a white ring, apart from the marks. null takes it away.
     setCursor(cell) {
       cursor?.mesh.dispose();

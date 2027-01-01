@@ -132,7 +132,7 @@ export class App {
     const { settings } = this, flip = (label, key) => toggle(label, settings.get(key) ?? matchMedia('(pointer: coarse)').matches, on => settings.set(key, on));
     return ask({
       title: 'Settings',
-      body: el('div', {}, flip('Sound', 'sound'), flip('Confirm each move', 'confirm'), flip('Reduced motion', 'reducedMotion'),
+      body: el('div', {}, flip('Sound', 'sound'), flip('Confirm each move', 'confirm'), flip('Tips when you tap a bug', 'tips'), flip('Reduced motion', 'reducedMotion'),
         pick('Graphics', 'graphics', [['high', 'High'], ['low', 'Low']], settings.get('graphics'), v => settings.set('graphics', v))),
       buttons: [{ label: 'Done', value: true, main: true }],
     });

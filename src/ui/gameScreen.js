@@ -6,6 +6,7 @@ import { createConfetti } from './confetti.js';
 import { ask, closeDialog } from './dialog.js';
 import { el } from './dom.js';
 import { bugIcon } from './icons.js';
+import { STUCK, TIPS } from './lessons.js';
 import { sound } from './sound.js';
 import { isArrow, nearest, steer } from './steer.js';
 import { portrait } from './portraits.js';
@@ -31,6 +32,7 @@ export class GameScreen {
     this.confirmBar = el('div', { class: 'confirm', hidden: true },
       button('Cancel', () => this.clearSelection()),
       button('Confirm', () => this.confirm(), { class: 'main' }));
+    this.tip = el('div', { class: 'tip', role: 'status', hidden: true });
     this.winner = el('div', { class: 'winner', hidden: true });
     this.topTray = el('div', { class: 'side' });
     this.bottomTray = el('div', { class: 'side' });
@@ -41,7 +43,7 @@ export class GameScreen {
         button('Menu', () => this.openMenu())),
       this.topTray);
     this.bottom = el('div', { class: 'bottom' }, this.bottomTray, this.winner);
-    this.mid = el('div', { class: 'mid' }, this.notice, this.speech, this.toast, this.stack, this.confirmBar);
+    this.mid = el('div', { class: 'mid' }, this.notice, this.speech, this.toast, this.stack, this.tip, this.confirmBar);
     this.root = el('div', { class: 'hud', hidden: true }, this.top, this.mid, this.bottom);
     this.confetti = createConfetti();
     root.append(this.root, this.confetti.layer);
@@ -65,6 +67,7 @@ export class GameScreen {
     this.buildTray(bottom, this.bottomTray);
     this.buildTray(other(bottom), this.topTray);
     this.board.sync(match.board());
+    this.showLast();
     this.refresh();
     this.camera.reset();
     this.recenter(true);
@@ -102,6 +105,7 @@ export class GameScreen {
     document.title = 'Buzzkill';
     this.clearSelection();
     closeDialog();
+    this.board.setLast(null);
     this.board.sync([]);
     this.root.hidden = true;
   }
@@ -117,6 +121,7 @@ export class GameScreen {
     this.board.mark([]);
     this.stack.hidden = true;
     this.confirmBar.hidden = true;
+    this.tip.hidden = true;
     this.showPressed(null);
   }
   choose(picked, moves) {
@@ -136,6 +141,7 @@ export class GameScreen {
     const moves = this.match.moves().filter(m => m.from === null && m.id[1] === type);
     if (!moves.length) return this.clearSelection();
     this.choose({ type }, moves);
+    this.showTip(type);
     this.showPressed(type);
   }
   tapAt(x, y, pointer) {
@@ -154,8 +160,15 @@ export class GameScreen {
     else if (this.match.result()) this.stack.hidden = true; // keep the ring around the trapped queen
     else this.clearSelection();
     if (stack?.length > 1 && !again) this.showStack(stack);
+    if (id && !again) this.showTip(id[1], this.myTurn && !moves.length ? this.match.why(cell) : null);
     if (id) this.lesson?.tapped(id);
   }
+  showTip(type, stuck = null) { // how this bug moves, or why it can't. The tutorial does its own talking
+    if (this.lesson || this.match.result() || !(stuck || this.settings.get('tips'))) return;
+    this.tip.replaceChildren(el('strong', {}, `${BUG_NAMES[type]}${stuck ? " can't move" : ''}: `), stuck ? STUCK[stuck] : TIPS[type]);
+    this.tip.hidden = false;
+  }
+  showLast() { this.board.setLast(this.lesson ? null : this.match.lastMove()); }
   showStack(stack) {
     this.stack.replaceChildren(el('strong', {}, 'Top to bottom'), el('ol', {}, ...stack.toReversed().map(id => el('li', {}, `${SIDE[id[0]]} ${BUG_NAMES[id[1]]}`))));
     this.stack.hidden = false;
@@ -164,6 +177,7 @@ export class GameScreen {
     this.waiting = move;
     this.board.preview(move.id, move.to);
     this.confirmBar.hidden = false;
+    this.tip.hidden = true; // they share a spot
   }
   confirm() {
     const move = this.waiting;
@@ -214,6 +228,7 @@ export class GameScreen {
     const token = this.token, id = typeof move === 'string' ? move.slice(0, move.search(/[@:]/)) : move.id;
     this.clearSelection();
     this.board.setCursor(null);
+    this.board.setLast(null);
     this.busy = true;
     document.activeElement?.closest('.tray button')?.blur(); // it is about to be switched off, and would swallow the next key
     this.refresh();
@@ -221,6 +236,7 @@ export class GameScreen {
     if (token !== this.token) return;
     this.busy = false;
     this.board.sync(this.match.board());
+    this.showLast();
     sound(LANDS[path.kind]);
     this.camera.frameIfNeeded(this.corners(), this.insets());
     this.refresh();
@@ -353,8 +369,9 @@ export class GameScreen {
   }
   async openMenu() {
     const over = !!this.match.result(), token = this.token, color = this.mine ?? this.match.turn; // whoever opened it
-    const choice = await ask({ title: 'Menu', buttons: [{ label: 'Keep playing', value: null, main: true }, ...(this.online?.menu() ?? []), !over && !this.lesson && { label: 'Resign', value: 'resign' }, { label: 'How to Play', value: 'how' }, { label: 'Settings', value: 'settings' }, { label: this.lesson ? 'Leave tutorial' : this.online?.keeps ? 'Main menu' : 'Leave game', value: 'leave' }].filter(Boolean) });
+    const choice = await ask({ title: 'Menu', buttons: [{ label: 'Keep playing', value: null, main: true }, this.canTakeBack && { label: 'Take back my move', value: 'back' }, ...(this.online?.menu() ?? []), !over && !this.lesson && { label: 'Resign', value: 'resign' }, { label: 'How to Play', value: 'how' }, { label: 'Settings', value: 'settings' }, { label: this.lesson ? 'Leave tutorial' : this.online?.keeps ? 'Main menu' : 'Leave game', value: 'leave' }].filter(Boolean) });
     if (choice === 'settings') return this.hooks.settings();
+    if (choice === 'back') return token === this.token ? this.takeBack() : undefined;
     if (choice === 'how') return this.hooks.how();
     if (choice === 'leave') {
       if (over || this.lesson || this.online?.keeps || await ask({ title: 'Leave this game?', text: this.online?.leaving ?? 'It will not be saved.', buttons: [{ label: 'Stay', value: null }, { label: 'Leave', value: true, main: true }] })) {
@@ -370,7 +387,9 @@ export class GameScreen {
   }
   resign(color) { this.conclude({ reason: 'resign', by: color }); }
   conclude(end, how) { if (this.match?.conclude(end, how)) this.cutShort(); }
-  replace(match) { // the same game, put back to an agreed position
+  get canTakeBack() { return this.myTurn && Object.values(this.players).some(p => p.kind === 'bot') && !!this.match.before(this.mine); }
+  takeBack() { if (this.canTakeBack) this.replace(this.match.before(this.mine), 'Your last move was taken back.'); } // only against bots
+  replace(match, why = 'The two boards got out of step, so the last move was taken back.') { // the same game, put back to an earlier position
     this.endParty();
     this.board.setCursor(null);
     clearTimeout(this.passTimer);
@@ -384,7 +403,9 @@ export class GameScreen {
     this.winner.hidden = true;
     this.bottomTray.hidden = false;
     this.board.sync(match.board());
-    this.say('The two boards got out of step, so the last move was taken back.');
+    this.showLast();
+    this.hush();
+    this.say(why);
     this.refresh();
     this.next();
   }
@@ -393,6 +414,7 @@ export class GameScreen {
     this.token++; // any move still in the air stops here
     this.busy = this.frozen = false;
     this.board.sync(this.match.board());
+    this.showLast();
     this.finish();
   }
 
