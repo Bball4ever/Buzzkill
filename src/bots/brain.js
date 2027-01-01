@@ -24,7 +24,7 @@ export function think(match, { bot = BOTS[0], seed = 1, deadline = Infinity, nod
     const plan = pickPlan(match.expansions, bot.openings ?? OPENINGS, seeded(seed)), fits = fromPlan(e, moves, plan);
     if (e.ply < 4 && fits.length < moves.length) move = fits[Math.floor(random() * fits.length)];
     else {
-      const search = new Search(e, { weights: { ...BOT.weights, ...bot.weights }, seen, nodes, deadline, now, maxDepth: bot.maxDepth });
+      const search = new Search(e, { weights: { ...BOT.weights, ...bot.weights }, seen, nodes, deadline, now, maxDepth: bot.maxDepth, late: bot.late, steep: bot.steep });
       for (let i = fits.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [fits[i], fits[j]] = [fits[j], fits[i]]; } // equal moves take turns
       info = search.run(fits);
       info.nodes = search.nodes;

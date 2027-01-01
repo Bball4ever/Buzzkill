@@ -24,7 +24,7 @@ export const CAMERA = {
 };
 export const INPUT = { tapSlop: 10 };
 export const MOTION = { maxMs: 800, baseMs: 260, stepMs: 110, hopHeight: 0.7, settleMs: 160 };
-export const UI = { passDelayMs: 900, toastMs: 3500 };
+export const UI = { passDelayMs: 900, toastMs: 3500, talkEvery: 3, talkMs: 4500 };
 export const BUG_NAMES = { Q: 'Queen', B: 'Beetle', S: 'Spider', G: 'Grasshopper', A: 'Ant', M: 'Mosquito', L: 'Ladybug', P: 'Pillbug' };
 export const BOT = {
   minThinkMs: 400, // never snap back faster than this
@@ -42,6 +42,17 @@ export const BOT = {
     nearQueen: [0, 0, 0, 0, 0, 0, 0, 0], // your bug touching the enemy queen, beyond the side it fills
     chase: [0, 3, 0, 0, 0, 0, 0, 0], // cost per space between this bug and the enemy queen
   },
+};
+// The strongest balanced set found by playing hundreds of random sets against each other.
+const STRONG = {
+  queenSides: [0, 7, 78, 149, 313, 486, 639],
+  mobile: [22, 47, 11, 10, 47, 37, 14, 13],
+  hand: [0, 7, 7, 9, 19, 16, 10, 5],
+  covered: [0, 24, 3, 4, 34, 6, 8, 19],
+  onQueen: 296,
+  guard: 18,
+  nearQueen: [2, 63, 2, 6, 5, 50, 3, 6],
+  chase: [3, 17, 3, 1, 1, 4, 3, 4],
 };
 // Six opponents. Style comes from weights and openings, which replace the ones above piece by piece. Level comes
 // from thinking time, depth, and `slip`: how often a bot settles for any move scored within `margin` of its best.
@@ -69,12 +80,12 @@ export const BOTS = [
   },
   {
     id: 'warden', name: 'The Warden', level: 'Hard', thinkMs: 2000, maxDepth: 20, slip: { chance: 0, margin: 0 },
-    weights: { mobile: [45, 60, 30, 38, 85, 56, 44, 44], hand: [0, 46, 20, 26, 66, 44, 32, 32], covered: [10, 40, 12, 16, 45, 24, 18, 18], onQueen: 130 },
+    weights: { ...STRONG, mobile: [68, 105, 42, 42, 128, 87, 51, 51], hand: [0, 36, 27, 30, 75, 51, 36, 30], covered: [15, 60, 12, 12, 68, 24, 27, 36], onQueen: 180 },
     openings: ['SQA', 'GQA', 'SGQ', 'LQA'],
   },
   {
     id: 'mildred', name: 'Queen Mildred', level: 'Hardest', thinkMs: 4000, maxDepth: 20, slip: { chance: 0, margin: 0 },
-    weights: {},
+    weights: STRONG,
     openings: ['SQA', 'GQA', 'SGQ', 'BQA', 'LQA', 'PQA', 'PSQ', 'MQA', 'GSQ'],
   },
 ];

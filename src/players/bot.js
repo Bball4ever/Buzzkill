@@ -1,11 +1,12 @@
 // A computer player. Its brain runs in a worker that ends the moment the game does.
 import { BOT } from '../config.js';
+import { createTalk } from '../bots/talk.js';
 import { think } from '../bots/brain.js';
 
 const makeWorker = () => new Worker(new URL('../bots/worker.js', import.meta.url), { type: 'module' });
 
 export function botPlayer(bot, { seed = Math.floor(Math.random() * 2 ** 31), newWorker = makeWorker } = {}) {
-  let worker = null, submit = null, asked = 0, watchdog = 0, pause = 0;
+  let worker = null, submit = null, talk = null, say = null, asked = 0, watchdog = 0, pause = 0;
   const api = { kind: 'bot', bot, lastMs: null };
   const quit = () => {
     asked++; // anything still on its way is now out of date
@@ -20,7 +21,7 @@ export function botPlayer(bot, { seed = Math.floor(Math.random() * 2 ** 31), new
     worker.onerror = e => { e.preventDefault?.(); api.answer?.({ id: asked, error: 'worker failed' }); };
   };
   return Object.assign(api, {
-    start(color, send) { submit = send; wake(); }, // ready early, so loading doesn't eat into thinking time
+    start(color, send, speak) { submit = send; say = speak; talk = createTalk(bot.id, color); wake(); }, // ready early, so loading doesn't eat into thinking time
     turn(match) {
       const id = ++asked, began = performance.now();
       const play = move => {
@@ -43,6 +44,8 @@ export function botPlayer(bot, { seed = Math.floor(Math.random() * 2 ** 31), new
       watchdog = setTimeout(rescue, bot.thinkMs + BOT.graceMs);
       worker.postMessage({ id, text: match.toText(), bot: bot.id, seed });
     },
+    moved(text, match) { const line = talk.moved(match); if (line) say?.(line); },
+    lastWord: end => talk.lastWord(end),
     ended: quit,
     stop: quit,
   });

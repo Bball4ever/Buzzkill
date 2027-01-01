@@ -66,3 +66,19 @@ legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .confirm { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; }
 .confirm button { min-width: 120px; min-height: 48px; }
 .winner { max-width: 640px; margin: 0 auto; padding: 8px; text-align: center; }
+.portrait { flex: none; width: 64px; height: 64px; border-radius: 14px; }
+.bots { display: grid; gap: 8px; }
+.bot { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; text-align: left; }
+.about { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; flex: 1; min-width: 0; }
+.level { color: var(--honey); font-weight: 600; }
+.intro, .record { grid-column: 1 / -1; font-size: 0.9rem; }
+.record { opacity: 0.8; }
+.versus { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+.versus h1 { font-size: 1.7rem; margin-bottom: 4px; }
+.versus p { margin: 0; }
+.speech { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; width: max-content; max-width: 94%; padding: 8px 14px 8px 8px; border-radius: 16px; background: var(--cream); color: var(--ink); }
+.speech p, .last-word p { margin: 0; }
+.speech .portrait { width: 44px; height: 44px; }
+.toast { z-index: 2; }
+.last-word { display: flex; align-items: center; justify-content: center; gap: 10px; font-style: italic; }
+.last-word .portrait { width: 48px; height: 48px; }

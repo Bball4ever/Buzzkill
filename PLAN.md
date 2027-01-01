@@ -12,6 +12,7 @@ A 3D browser version of the board game Hive. Surround the other player's queen b
 - Step 2: the 3D table, eight bugs, camera, move paths, and Same Screen play by tapping.
 - Step 3: menus, setup, trays, messages, Confirm Move, resigning, winner screen, saved settings.
 - Step 4: a bot that searches in a worker, takes wins, stops losses, and beats random play.
+- Step 5: six bots with their own style, face and trash talk, and a win record for each.
 
 ## 1. Decisions already made
 
@@ -175,7 +176,7 @@ src/
 
 **If unsure:** tests use a fixed number of positions searched, not a clock, so results don't change with a slow CI machine.
 
-### Step 5: Bot personalities
+### Step 5: Bot personalities (done)
 **This step adds** six bots that actually play differently.
 
 | Bot | Level | Style | Think time |

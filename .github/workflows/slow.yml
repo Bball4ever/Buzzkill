@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [perft, speed, random]
+        part: [perft, speed, random, matches, styles]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

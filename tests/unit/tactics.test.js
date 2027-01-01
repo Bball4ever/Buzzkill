@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { think } from '../../src/bots/brain.js';
 import { Search, sift, WIN } from '../../src/bots/search.js';
+import { BOTS } from '../../src/config.js';
 import { Match } from '../../src/game/match.js';
 import * as ref from '../../src/rules/reference.js';
 import { short } from '../rules/helpers.js';
@@ -24,8 +25,7 @@ describe('wins this turn when it can', () => {
     const wins = legal.filter(m => { ref.play(s, m); const r = ref.result(s); ref.undo(s); return r === me; });
     expect(wins.length).toBeGreaterThan(0);
     expect(wins.length).toBeLessThanOrEqual(legal.length * 0.1); // not something to hit by luck
-    const { move } = think(Match.fromText(text), { nodes: 500 });
-    expect(wins.some(m => same(m, move))).toBe(true);
+    for (const bot of BOTS) for (const seed of [1, 2, 3]) expect(wins.some(m => same(m, think(Match.fromText(text), { bot, seed, nodes: 500 }).move)), bot.name).toBe(true);
   }));
 });
 
@@ -46,7 +46,7 @@ describe('stops a loss next turn when it can', () => {
     const s = replay(text), legal = ref.legalMoves(s), safe = safeMoves(s);
     expect(safe.length).toBeGreaterThan(0);
     expect(safe.length).toBeLessThanOrEqual(legal.length * 0.25);
-    for (const nodes of [1, 500, 3000]) expect(safe.some(m => same(m, think(Match.fromText(text), { nodes }).move))).toBe(true);
+    for (const bot of BOTS) for (const nodes of [1, 500, 2000]) expect(safe.some(m => same(m, think(Match.fromText(text), { bot, seed: nodes, nodes }).move)), bot.name).toBe(true);
   }));
 });
 

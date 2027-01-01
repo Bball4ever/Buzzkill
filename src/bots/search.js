@@ -51,10 +51,21 @@ export function sift(e, moves, seen = []) {
   return { win: null, moves: safe.length ? safe : later.length ? later : moves };
 }
 
+// Swap the best-ranked move still left into place i. Most lines end after a few moves, so a full sort is a waste.
+function bringBest(moves, ranks, i) {
+  let k = i;
+  for (let j = i + 1; j < ranks.length; j++) if (ranks[j] > ranks[k]) k = j;
+  if (k === i) return;
+  const m = moves[k], r = ranks[k];
+  for (let j = k; j > i; j--) { moves[j] = moves[j - 1]; ranks[j] = ranks[j - 1]; } // keep equals in order
+  moves[i] = m;
+  ranks[i] = r;
+}
+
 export class Search {
   // seen: [ha, hb] of every position of the real game, the current one last
-  constructor(engine, { weights = BOT.weights, seen = [], nodes = Infinity, deadline = Infinity, maxDepth = BOT.maxDepth, now = () => performance.now(), late = LATE, alert = true } = {}) {
-    Object.assign(this, { e: engine, weights, budget: nodes, deadline, maxDepth, now, late, alert });
+  constructor(engine, { weights = BOT.weights, seen = [], nodes = Infinity, deadline = Infinity, maxDepth = BOT.maxDepth, now = () => performance.now(), late = LATE, alert = true, steep = false } = {}) {
+    Object.assign(this, { e: engine, weights, budget: nodes, deadline, maxDepth, now, late, alert, steep });
     const size = 1 << BOT.tableBits;
     this.mask = size - 1;
     this.keyA = new Int32Array(size);
@@ -64,6 +75,7 @@ export class Search {
     this.best = new Int32Array(size);
     this.history = new Int32Array(28 * CELLS);
     this.lists = [];
+    this.ranks = [];
     this.nodes = 0;
     this.stopped = false;
     this.times = countSeen(seen);
@@ -122,7 +134,7 @@ export class Search {
     const key = posKey(e.ha, e.hb);
     if ((this.times.get(key) || 0) >= 2 || this.path.includes(key)) return 0; // going round in circles
     if (depth <= 0) {
-      if (this.alert && e.queenSides(1 - e.side) === 5 && this.winsNow(ply)) return WIN - ply - 1;
+      if (this.alert && e.queenSides(1 - e.side) === 5 && canTrap(e, 1 - e.side, this.lists[ply] ||= [])) return WIN - ply - 1;
       return evaluate(e, this.weights);
     }
 
@@ -135,16 +147,17 @@ export class Search {
         if (bound === EXACT || (bound === LOWER && v >= beta) || (bound === UPPER && v <= alpha)) return v;
       }
     }
-    const moves = this.sorted(ply, hit ? first : null), start = alpha;
-    let top = -Infinity, bestMove = moves[0];
+    const moves = this.ranked(ply, hit ? first : null), ranks = this.ranks[ply], start = alpha;
+    let top = -Infinity, bestMove = PASS;
     this.path.push(key);
     for (let i = 0; i < moves.length; i++) {
+      bringBest(moves, ranks, i);
       const m = moves[i];
       e.play(m);
       let s;
       if (!i) s = -this.look(depth - 1, -beta, -alpha, ply + 1);
       else {
-        const less = depth > 2 && i >= this.late ? 1 : 0;
+        const less = depth > 2 && i >= this.late ? (this.steep && depth > 3 && i >= 3 * this.late ? 2 : 1) : 0;
         s = -this.look(depth - 1 - less, -alpha - 1, -alpha, ply + 1);
         if (s > alpha && (less || s < beta) && !this.stopped) s = -this.look(depth - 1, -beta, -alpha, ply + 1);
       }
@@ -168,26 +181,12 @@ export class Search {
     return top;
   }
 
-  // Can the side to move fill the enemy queen's last side right now?
-  winsNow(ply) {
-    const { e } = this, me = 'wb'[e.side], q = e.cell[(1 - e.side) * 14];
-    let gap = -1;
-    for (let i = q * 8, f = i + 6; i < f; i++) if (!e.height[NEAR[i]]) gap = NEAR[i];
-    for (const m of e.legalMoves(this.lists[ply] ||= [])) {
-      if (m === PASS || moveTo(m) !== gap) continue;
-      e.play(m);
-      const won = e.result() === me;
-      e.undo();
-      if (won) return true;
-    }
-    return false;
-  }
-
   // Promising moves first: last time's best, filling the enemy queen's sides, freeing your own, pinning.
-  sorted(ply, first) {
-    const { e, history } = this, out = e.legalMoves(this.lists[ply] ||= []);
+  ranked(ply, first) {
+    const { e, history } = this, out = e.legalMoves(this.lists[ply] ||= []), rank = this.ranks[ply] ||= [];
+    rank.length = 0;
     if (out.length < 2) return out;
-    const me = e.side, own = e.cell[me * 14], foe = e.cell[(1 - me) * 14], rank = [];
+    const me = e.side, own = e.cell[me * 14], foe = e.cell[(1 - me) * 14];
     for (const m of out) {
       const to = moveTo(m), p = movePiece(m), from = moveFrom(m);
       let s = Math.min(900, history[p * CELLS + to]);
@@ -204,8 +203,6 @@ export class Search {
       }
       rank.push(s);
     }
-    const order = out.map((_, i) => i).sort((a, b) => rank[b] - rank[a] || a - b), copy = order.map(i => out[i]);
-    for (let i = 0; i < copy.length; i++) out[i] = copy[i];
     return out;
   }
 }

@@ -4,6 +4,7 @@ import { Match } from '../game/match.js';
 import { ask, closeDialog } from './dialog.js';
 import { el } from './dom.js';
 import { bugIcon } from './icons.js';
+import { portrait } from './portraits.js';
 
 const SIDE = { w: 'White', b: 'Black' };
 const other = c => (c === 'w' ? 'b' : 'w');
@@ -18,6 +19,7 @@ export class GameScreen {
     this.status = el('div', { class: 'status', role: 'status' });
     this.turnNo = el('div', { class: 'turn-no' });
     this.toast = el('div', { class: 'toast', role: 'alert', hidden: true });
+    this.speech = el('div', { class: 'speech', role: 'status', hidden: true });
     this.stack = el('div', { class: 'stack', hidden: true });
     this.confirmBar = el('div', { class: 'confirm', hidden: true },
       button('Cancel', () => this.clearSelection()),
@@ -32,7 +34,7 @@ export class GameScreen {
         button('Menu', () => this.openMenu())),
       this.topTray);
     this.bottom = el('div', { class: 'bottom' }, this.bottomTray, this.winner);
-    this.root = el('div', { class: 'hud', hidden: true }, this.top, el('div', { class: 'mid' }, this.toast, this.stack, this.confirmBar), this.bottom);
+    this.root = el('div', { class: 'hud', hidden: true }, this.top, el('div', { class: 'mid' }, this.speech, this.toast, this.stack, this.confirmBar), this.bottom);
     root.append(this.root);
   }
 
@@ -52,13 +54,14 @@ export class GameScreen {
     this.recenter(true);
     const { token } = this;
     // Each player gets a submit that dies with this game, so a late answer can't land in the next one.
-    for (const c of ['w', 'b']) players[c].start?.(c, move => token === this.token && this.submit(c, move));
+    for (const c of ['w', 'b']) players[c].start?.(c, move => token === this.token && this.submit(c, move), text => token === this.token && this.speak(c, text));
     this.next();
   }
   stop() { // leave nothing behind
     this.token++;
     clearTimeout(this.passTimer);
     clearTimeout(this.toastTimer);
+    this.hush();
     if (this.players) for (const p of new Set(Object.values(this.players))) p.stop();
     this.players = this.match = null;
     this.busy = false;
@@ -175,6 +178,9 @@ export class GameScreen {
     closeDialog();
     const end = this.match.result(), { winner, reason } = end;
     this.tell('ended', end);
+    this.hooks.ended?.(end, this.players);
+    this.hush();
+    const talker = Object.values(this.players).find(p => p.lastWord), word = talker?.lastWord(end);
     const why = {
       queen: () => `${SIDE[other(winner)]}'s queen is surrounded.`,
       resign: () => `${this.names[end.by]} (${SIDE[end.by]}) resigned.`,
@@ -182,10 +188,11 @@ export class GameScreen {
       repetition: () => 'The same position came up 3 times.',
       agreed: () => 'Both players agreed to a draw.',
     }[reason]();
-    this.winner.replaceChildren(
+    this.winner.replaceChildren(...[
       el('h2', {}, winner ? `${this.names[winner]} ${this.names[winner] === 'You' ? 'win' : 'wins'}!` : "It's a draw"),
       el('p', {}, why),
-      el('div', { class: 'choices' }, button('Play again', () => this.hooks.again(), { class: 'main' }), button('Main menu', () => this.hooks.menu())));
+      word && el('div', { class: 'last-word' }, portrait(talker.bot.id), el('p', {}, word)),
+      el('div', { class: 'choices' }, button('Play again', () => this.hooks.again(), { class: 'main' }), button('Main menu', () => this.hooks.menu()))].filter(Boolean));
     this.winner.hidden = false;
     this.bottomTray.hidden = true;
     this.refresh();
@@ -193,6 +200,14 @@ export class GameScreen {
     this.board.mark(queens.map(c => ({ cell: `${c.q},${c.r}`, kind: 'ring' })));
     this.camera.frameIfNeeded(this.corners(), this.insets());
   }
+  speak(color, text) {
+    clearTimeout(this.speechTimer);
+    const { bot } = this.players[color];
+    this.speech.replaceChildren(...[bot && portrait(bot.id), el('p', {}, text)].filter(Boolean));
+    this.speech.hidden = false;
+    this.speechTimer = setTimeout(() => this.hush(), UI.talkMs);
+  }
+  hush() { clearTimeout(this.speechTimer); this.speech.hidden = true; }
   say(text) {
     this.toast.textContent = text;
     this.toast.hidden = false;

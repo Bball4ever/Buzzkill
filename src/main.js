@@ -31,6 +31,7 @@ if (new URLSearchParams(location.search).has('test')) {
     settled: () => !game.busy && !board.moving && !camera.easing,
     camera: () => ({ alpha: camera.cam.alpha, beta: camera.cam.beta, radius: camera.cam.radius, x: camera.cam.target.x, z: camera.cam.target.z, y: camera.cam.position.y }),
     bot: () => { const p = Object.values(game.players ?? {}).find(x => x.kind === 'bot'); return p ? { lastMs: p.lastMs, thinkMs: p.bot.thinkMs } : null; },
+    speak: text => { game.speak(['w', 'b'].find(c => game.players[c].kind === 'bot'), text); return true; },
     load(text) { const match = Match.fromText(text); if (match) app.startSameScreen({ match }); return !!match; },
     // Swap in a player who can be made to answer whenever the test likes, even after the game is gone.
     slowPlayer() {
