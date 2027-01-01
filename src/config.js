@@ -22,7 +22,8 @@ export const CAMERA = {
   turnSpeed: 0.006,
   wheelStep: 0.0012,
   easeMs: 600,
-  framePadding: 1.3, // hex sizes kept clear around the group
+  framePadding: 2.8, // table units kept in view around every bug: one whole space on all sides, and a bit
+  room: { top: 86, bottom: 66, most: 0.22 }, // pixels left free for the speech bubble and for Confirm or Chat, but never more than this share of the table
   minFrameRadius: 11,
 };
 export const WIN = { swingMs: 1400, turn: 0.6, view: 3.2, confetti: 110, confettiMs: 2200 }; // the winning moment

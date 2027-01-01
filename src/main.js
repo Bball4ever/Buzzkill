@@ -1,3 +1,4 @@
+import { BOTS } from './config.js';
 import { Match } from './game/match.js';
 import { localPlayer } from './players/local.js';
 import { setupSound, soundsPlayed } from './ui/sound.js';
@@ -39,6 +40,7 @@ function addHooks({ app, board, camera, stage }) {
     ghost: board.ghostShown,
     screenPoint: board.screenPoint,
     cellAt: board.cellAt,
+    outline: board.outline,
     moves: () => game.match?.moves() ?? null,
     text: () => game.match?.toText() ?? null,
     result: () => game.match?.result() ?? null,
@@ -46,6 +48,13 @@ function addHooks({ app, board, camera, stage }) {
     camera: () => ({ alpha: camera.cam.alpha, beta: camera.cam.beta, radius: camera.cam.radius, x: camera.cam.target.x, z: camera.cam.target.z, y: camera.cam.position.y }),
     bot: () => { const p = Object.values(game.players ?? {}).find(x => x.kind === 'bot'); return p ? { lastMs: p.lastMs, thinkMs: p.bot.thinkMs } : null; },
     speak: text => { game.speak(['w', 'b'].find(c => game.players[c].kind === 'bot'), text); return true; },
+    // A game part way through against a bot who never moves, and everything that can float over the table.
+    sitWithBot(moves) {
+      app.page.hidden = true;
+      const bot = { kind: 'bot', bot: BOTS.at(-1), turn() {}, stop() {} };
+      game.start({ match: Match.fromText(`1|MLP|${moves}|`), players: { w: localPlayer(), b: bot }, names: { w: 'You', b: bot.bot.name } });
+    },
+    showAll: text => { game.speak('b', text); game.confirmBar.hidden = false; },
     sounds: soundsPlayed,
     line: () => app.online.line?.log() ?? null,
     cursor: board.cursorShown,

@@ -382,6 +382,9 @@ export class GameScreen {
     }
   }
   corners() { return this.board.corners(CAMERA.framePadding); }
-  insets() { return { top: this.top.offsetHeight, bottom: this.bottom.offsetHeight, left: 0, right: 0 }; } // what the controls cover
+  insets() { // what the controls cover, and what can pop up over the table while playing
+    const { room } = CAMERA, most = this.match.result() ? 0 : this.mid.offsetHeight * room.most;
+    return { top: this.top.offsetHeight + Math.min(room.top, most), bottom: this.bottom.offsetHeight + Math.min(room.bottom, most), left: 0, right: 0 };
+  }
   recenter(instant = false) { this.camera.frame(this.corners(), this.insets(), { instant }); }
 }
