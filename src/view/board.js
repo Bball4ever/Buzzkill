@@ -89,6 +89,9 @@ export function createBoard(stage) {
     stage.draw();
     if (t === 1) { const { done } = run; run = null; done(true); }
   });
+  document.addEventListener('visibilitychange', () => { // a hidden page draws nothing, so don't wait for the slide: the game goes on
+    if (document.hidden && run) { const { done } = run; run = null; done(true); }
+  });
   function stop() { if (run) { const { done } = run; run = null; done(false); } }
 
   const board = {
@@ -116,7 +119,7 @@ export function createBoard(stage) {
     animate(id, path) {
       stop();
       const { mesh } = piece(id), steps = path.cells.length - 1;
-      if (reduced) return Promise.resolve(true); // the next sync puts it in place
+      if (reduced || document.hidden) return Promise.resolve(true); // the next sync puts it in place
       const ms = Math.min(MOTION.maxMs, MOTION.baseMs + MOTION.stepMs * steps);
       return new Promise(done => { run = { mesh, path, ms, start: performance.now(), done }; });
     },

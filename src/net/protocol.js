@@ -11,15 +11,16 @@ const code = v => typeof v === 'string' && /^[A-Za-z0-9]{22}$/.test(v);
 // Every message type with every field it must have. Anything missing or extra makes the message bad.
 const SHAPES = {
   hello: { v: v => v === NET.version, name: v => typeof v === 'string' && v.length <= 200, key: code },
-  setup: { expansions: v => EXPANSIONS.includes(v), hostColor: v => v === 'w' || v === 'b', round },
+  setup: { expansions: v => EXPANSIONS.includes(v), hostColor: v => v === 'w' || v === 'b', round, resume: bool },
   full: {},
   move: { round, n: ply, move: v => v !== 'pass' && !!parseMove(v), hash }, // passes are never sent: both sides work them out
   resign: { round, n: ply },
   drawOffer: { round, n: ply },
   drawAnswer: { round, n: ply, yes: bool },
-  chat: { id: whole(0, 99) },
+  chat: { id: whole(0, 13) }, // 8 phrases and 6 faces
   rematch: { round, yes: bool },
-  sync: { round, text: v => !!parseGame(v), hash, reply: bool },
+  sync: { round, text: v => !!parseGame(v), hash, why: v => ['mend', 'reply', 'resume'].includes(v) },
+  over: { round, reason: v => ['left', 'none', 'broken'].includes(v) }, // an ending the other side can't work out by itself
   ping: {},
 };
 

@@ -10,10 +10,12 @@ import { NET } from '../config.js';
 //             'old'      this browser can't do it
 // port is for tests: a server on this computer, and no outside help.
 export function connect({ code, id, host, port = 0, on }) {
-  let peer = null, dead = false, tries = 0, linked = false, known = false;
+  let peer = null, keep = false, calling = false, hangUp = null, gaps = 0, again = 0, dead = false, tries = 0, linked = false, known = false;
   const timers = new Set(), links = new Set(), conns = new Set(), knocking = new Map();
   const later = (ms, f) => { const t = setTimeout(() => { timers.delete(t); if (!dead) f(); }, ms); timers.add(t); return t; };
-  const trouble = kind => { if (!dead) on.trouble?.(kind); };
+  const began = Date.now(), log = []; // what happened, for finding out why a game never started
+  const note = what => { log.push(`${Date.now() - began} ${what}`); if (log.length > 40) log.shift(); };
+  const trouble = kind => { note(`trouble ${kind}`); if (!dead) on.trouble?.(kind); };
 
   const wrap = conn => {
     const link = {
@@ -27,6 +29,7 @@ export function connect({ code, id, host, port = 0, on }) {
       onMessage: null, onClose: null,
     };
     const over = () => { conns.delete(conn); if (links.delete(link)) link.onClose?.(); };
+    note('link');
     links.add(link);
     conns.add(conn);
     conn.on('data', d => link.onMessage?.(d));
@@ -37,19 +40,34 @@ export function connect({ code, id, host, port = 0, on }) {
   const opened = conn => { linked = true; on.link?.(wrap(conn)); };
 
   const callFriend = () => {
+    if (calling || linked || dead) return;
+    calling = true;
     const conn = peer.connect(NET.idPrefix + code, { serialization: 'raw', reliable: true });
-    if (!conn) return trouble('server');
+    if (!conn) { calling = false; return noLuck('server'); }
     let done = false;
-    const fail = kind => { if (!done) { done = true; conn.close(); trouble(kind); } };
-    conn.on('open', () => { if (!done) { done = true; opened(conn); } });
-    conn.on('error', () => fail('blocked'));
+    note('calling');
+    const fail = hangUp = kind => { if (!done) { done = true; calling = false; conn.close(); noLuck(kind); } };
+    conn.on('open', () => { if (!done) { done = true; calling = false; gaps = 0; opened(conn); } });
+    conn.on('error', e => { note(`call ${e.type} ${e.message}`); fail('blocked'); });
+    conn.on('iceStateChanged', s => note(`ice ${s}`));
     later(NET.joinMs, () => fail(conn.peerConnection?.remoteDescription ? 'blocked' : 'silent'));
+  };
+  const noLuck = kind => (keep ? redial() : trouble(kind));
+  const redial = () => { // the game is under way: keep trying, with growing gaps
+    clearTimeout(again);
+    again = later(NET.retryMs[Math.min(gaps++, NET.retryMs.length - 1)], dial);
+  };
+  const dial = () => {
+    if (peer?.open) callFriend();
+    else if (peer?.disconnected && !peer.destroyed) peer.reconnect(); // and call once the server answers
   };
   const welcome = conn => { // anyone with the link. Who gets to stay is the session's business
     if (conn.serialization !== 'raw') return conn.close();
     on.ready?.(); // someone is at the door, so any earlier trouble is old news
     const fail = kind => { if (knocking.delete(conn)) { conn.close(); if (kind) trouble(kind); } };
+    note('knock');
     knocking.set(conn, fail);
+    conn.on('iceStateChanged', s => note(`ice ${s}`));
     conn.on('open', () => { if (knocking.delete(conn)) opened(conn); });
     conn.on('error', () => fail('blocked'));
     later(NET.joinMs, () => fail()); // they may just have closed the page
@@ -59,7 +77,11 @@ export function connect({ code, id, host, port = 0, on }) {
     if (!peer || peer.destroyed) return start();
     if (peer.disconnected) peer.reconnect(); // same code, so the friend's link keeps working
   });
-  const nudge = () => { if (!dead && !document.hidden && peer?.disconnected && !peer.destroyed) peer.reconnect(); };
+  const nudge = () => { // the page is back in view, or the internet is back
+    if (dead || document.hidden) return;
+    if (peer?.disconnected && !peer.destroyed) peer.reconnect();
+    else if (!host && keep && !linked) dial();
+  };
 
   async function start() {
     let Peer;
@@ -78,20 +100,21 @@ export function connect({ code, id, host, port = 0, on }) {
       const first = !known;
       known = true;
       on.ready?.();
-      if (!host && first) callFriend();
+      if (!host && (first || keep)) callFriend();
     });
     me.on('connection', conn => (host && !dead ? welcome(conn) : conn.close()));
     me.on('call', call => call.close());
-    me.on('disconnected', () => { if (!dead && me === peer && (host || !linked)) retry(); }); // only from the server: open links live on
+    me.on('disconnected', () => { note('server gone'); if (!dead && me === peer && (host || !linked)) retry(); }); // only from the server: open links live on
     me.on('error', e => {
+      note(`server ${e.type} ${e.message}`);
       if (dead || me !== peer) return;
       if (e.type === 'browser-incompatible') return trouble('old');
       if (e.type === 'peer-unavailable') {
-        if (!host) return trouble('expired');
+        if (!host) return hangUp?.('expired');
         for (const [conn, fail] of knocking) if (e.message.includes(conn.peer)) fail(); // that friend left before we were through
         return;
       }
-      if (e.type === 'webrtc') return trouble('blocked');
+      if (e.type === 'webrtc') return; // one route was refused. Another may work, and if none does the call itself fails
       if (!linked) trouble('server'); // network, server-error, socket-error, socket-closed, unavailable-id...
     });
   }
@@ -101,6 +124,9 @@ export function connect({ code, id, host, port = 0, on }) {
   addEventListener('online', nudge);
   start();
   return {
+    log: () => log,
+    keep() { keep = true; }, // a game is under way, so from now on trouble only means trying again
+    redial() { linked = false; if (!host && keep) redial(); },
     close() {
       if (dead) return;
       dead = true;

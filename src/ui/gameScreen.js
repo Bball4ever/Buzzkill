@@ -4,6 +4,7 @@ import { Match } from '../game/match.js';
 import { ask, closeDialog } from './dialog.js';
 import { el } from './dom.js';
 import { bugIcon } from './icons.js';
+import { sound } from './sound.js';
 import { portrait } from './portraits.js';
 
 const SIDE = { w: 'White', b: 'Black' };
@@ -20,6 +21,7 @@ export class GameScreen {
     this.turnNo = el('div', { class: 'turn-no' });
     this.toast = el('div', { class: 'toast', role: 'alert', hidden: true });
     this.speech = el('div', { class: 'speech', role: 'status', hidden: true });
+    this.notice = el('div', { class: 'notice', role: 'status', hidden: true });
     this.stack = el('div', { class: 'stack', hidden: true });
     this.confirmBar = el('div', { class: 'confirm', hidden: true },
       button('Cancel', () => this.clearSelection()),
@@ -34,15 +36,17 @@ export class GameScreen {
         button('Menu', () => this.openMenu())),
       this.topTray);
     this.bottom = el('div', { class: 'bottom' }, this.bottomTray, this.winner);
-    this.root = el('div', { class: 'hud', hidden: true }, this.top, el('div', { class: 'mid' }, this.speech, this.toast, this.stack, this.confirmBar), this.bottom);
+    this.mid = el('div', { class: 'mid' }, this.notice, this.speech, this.toast, this.stack, this.confirmBar);
+    this.root = el('div', { class: 'hud', hidden: true }, this.top, this.mid, this.bottom);
     root.append(this.root);
   }
 
   // players: { w, b } (see players/local.js), names: { w, b }, bottom: colour whose tray sits at the bottom,
-  // again: whether the winner screen offers another game
-  start({ expansions = 'MLP', players, names, bottom = 'w', match = new Match(expansions), again = true }) {
+  // online: extras for playing a friend. { winner(end): nodes for the winner screen, menu(): more buttons for the menu,
+  //   chose(value), leaving: what to ask before walking out }
+  start({ expansions = 'MLP', players, names, bottom = 'w', match = new Match(expansions), online = null }) {
     this.stop();
-    Object.assign(this, { players, names, match, again });
+    Object.assign(this, { players, names, match, online });
     this.root.hidden = false;
     this.winner.hidden = true;
     this.bottomTray.hidden = false;
@@ -57,8 +61,7 @@ export class GameScreen {
     const live = f => (...args) => this.players === players && f(...args);
     const control = {
       match: live(() => this.match),
-      resign: live(color => this.resign(color, { overrule: true })),
-      end: live(reason => this.abandon(reason)),
+      end: live(end => this.conclude(end, { overrule: true })),
       freeze: live(on => { this.frozen = on; if (on) this.clearSelection(); this.refresh(); }),
       replace: live(next => this.replace(next)),
     };
@@ -74,6 +77,9 @@ export class GameScreen {
     this.players = this.match = null;
     this.busy = this.frozen = false;
     this.toast.hidden = true;
+    this.setNotice(null);
+    this.winner.replaceChildren();
+    document.title = 'Buzzkill';
     this.clearSelection();
     closeDialog();
     this.board.sync([]);
@@ -179,6 +185,7 @@ export class GameScreen {
       return;
     }
     if (match.mustPlaceQueen() && this.players[color].kind === 'local') this.say(`${this.names[color]} (${SIDE[color]}) must place the queen now.`);
+    if (color === this.mine && match.ply && this.players[other(color)].kind === 'remote') sound('turn');
     if (token === this.token) this.players[color].turn(match);
   }
   finish() {
@@ -191,7 +198,8 @@ export class GameScreen {
     const talker = Object.values(this.players).find(p => p.lastWord), word = talker?.lastWord(end);
     const stopped = reason === 'lost' || reason === 'broken', friend = this.names[other(this.mine ?? 'w')];
     const why = {
-      lost: () => `${friend} left, or the connection dropped. Nobody wins this one.`,
+      lost: () => 'You were cut off from each other, so nobody wins this one.',
+      left: () => (end.by === this.mine ? `You were gone too long, so ${friend} took the win.` : `${friend} was gone too long.`),
       broken: () => 'The two boards stopped matching, so nobody wins this one.',
       queen: () => `${SIDE[other(winner)]}'s queen is surrounded.`,
       resign: () => `${this.names[end.by]} (${SIDE[end.by]}) resigned.`,
@@ -203,7 +211,8 @@ export class GameScreen {
       el('h2', {}, winner ? `${this.names[winner]} ${winner === this.mine ? 'win' : 'wins'}!` : stopped ? 'Game stopped' : "It's a draw"),
       el('p', {}, why),
       word && el('div', { class: 'last-word' }, portrait(talker.bot.id), el('p', {}, word)),
-      el('div', { class: 'choices' }, this.again && button('Play again', () => this.hooks.again(), { class: 'main' }), button('Main menu', () => this.hooks.menu(), { class: this.again ? '' : 'main' }))].filter(Boolean));
+      ...(this.online?.winner(end) ?? []),
+      el('div', { class: 'choices' }, !this.online && button('Play again', () => this.hooks.again(), { class: 'main' }), button('Main menu', () => this.hooks.menu()))].filter(Boolean));
     this.winner.hidden = false;
     this.bottomTray.hidden = true;
     this.refresh();
@@ -211,10 +220,14 @@ export class GameScreen {
     this.board.mark(queens.map(c => ({ cell: `${c.q},${c.r}`, kind: 'ring' })));
     this.camera.frameIfNeeded(this.corners(), this.insets());
   }
-  speak(color, text) {
+  setNotice(...kids) { // a box that stays until it is taken away
+    this.notice.replaceChildren(...kids.filter(Boolean));
+    this.notice.hidden = !this.notice.childNodes.length;
+  }
+  speak(color, text) { // text, or something drawn
     clearTimeout(this.speechTimer);
-    const { bot } = this.players[color];
-    this.speech.replaceChildren(...[bot && portrait(bot.id), el('p', {}, text)].filter(Boolean));
+    const { bot } = this.players[color], words = typeof text === 'string' ? el('p', {}, text) : text;
+    this.speech.replaceChildren(...[bot ? portrait(bot.id) : el('strong', {}, `${this.names[color]}:`), words].filter(Boolean));
     this.speech.hidden = false;
     this.speechTimer = setTimeout(() => this.hush(), UI.talkMs);
   }
@@ -232,19 +245,22 @@ export class GameScreen {
   }
   async openMenu() {
     const over = !!this.match.result(), token = this.token, color = this.mine ?? this.match.turn; // whoever opened it
-    const choice = await ask({ title: 'Menu', buttons: [{ label: 'Keep playing', value: null, main: true }, !over && { label: 'Resign', value: 'resign' }, { label: 'Settings', value: 'settings' }, { label: 'Leave game', value: 'leave' }].filter(Boolean) });
+    const choice = await ask({ title: 'Menu', buttons: [{ label: 'Keep playing', value: null, main: true }, ...(this.online?.menu() ?? []), !over && { label: 'Resign', value: 'resign' }, { label: 'Settings', value: 'settings' }, { label: 'Leave game', value: 'leave' }].filter(Boolean) });
     if (choice === 'settings') return this.hooks.settings();
     if (choice === 'leave') {
-      if (over || await ask({ title: 'Leave this game?', text: 'It will not be saved.', buttons: [{ label: 'Stay', value: null }, { label: 'Leave', value: true, main: true }] })) this.hooks.menu();
+      if (over || await ask({ title: 'Leave this game?', text: this.online?.leaving ?? 'It will not be saved.', buttons: [{ label: 'Stay', value: null }, { label: 'Leave', value: true, main: true }] })) {
+        if (this.online && !this.match.result()) this.resign(this.mine);
+        this.hooks.menu();
+      }
       return;
     }
-    if (choice !== 'resign') return;
+    if (choice !== 'resign') return this.online?.chose(choice);
     const sure = await ask({ title: 'Resign?', text: `${this.names[color]} (${SIDE[color]}) will lose this game.`, buttons: [{ label: 'Keep playing', value: null }, { label: 'Resign', value: true, main: true }] });
     if (sure && token === this.token) // not a game that has since been replaced
       this.resign(color);
   }
-  resign(color, how) { if (this.match?.resign(color, how)) this.cutShort(); }
-  abandon(reason) { if (this.match?.abandon(reason)) this.cutShort(); }
+  resign(color) { this.conclude({ reason: 'resign', by: color }); }
+  conclude(end, how) { if (this.match?.conclude(end, how)) this.cutShort(); }
   replace(match) { // the same game, put back to an agreed position
     clearTimeout(this.passTimer);
     this.token++;
@@ -282,6 +298,8 @@ export class GameScreen {
     const { match } = this, end = match.result(), hands = match.hands();
     const name = this.names[match.turn], side = SIDE[match.turn], kind = this.players[match.turn].kind;
     this.status.textContent = end ? 'Game over' : kind === 'bot' ? `${name} is thinking` : this.frozen ? 'Checking the board' : match.turn === this.mine ? `Your turn (${side})` : `${name} (${side}) to move`;
+    const online = Object.values(this.players).some(p => p.kind === 'remote');
+    document.title = online && !end && match.turn === this.mine ? 'Your turn - Buzzkill' : 'Buzzkill';
     this.turnNo.textContent = `Turn ${match.turnNumber}`;
     const ready = this.myTurn ? new Set(match.moves().filter(m => m.from === null).map(m => m.id[1])) : new Set();
     for (const c of ['w', 'b']) {

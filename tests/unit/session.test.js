@@ -4,7 +4,7 @@ import { NET } from '../../src/config.js';
 import { parseMessage, writeMessage } from '../../src/net/protocol.js';
 import { Match } from '../../src/game/match.js';
 import { GAME, PASS } from '../e2e/helpers.js';
-import { pair, person, sentTypes, wire } from './online.js';
+import { pair, person, relink, sentTypes, wire } from './online.js';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -46,7 +46,7 @@ it('ignores an illegal move, an out-of-turn move and junk, and the game goes on'
   wait();
   expect(p.host.link.strikes).toBe(1);
   play(p, [GAME[3]]); // white to move
-  for (const bad of [writeMessage('move', { round: 1, n: 4, move: GAME[4], hash: H }), writeMessage('move', { round: 1, n: 5, move: 'bA1@3,-1', hash: H }), writeMessage('move', { round: 2, n: 4, move: GAME[4], hash: H }), 'junk', '{}', writeMessage('setup', { expansions: '', hostColor: 'b', round: 1 }), new Uint8Array(4)]) say(p.friend, bad);
+  for (const bad of [writeMessage('move', { round: 1, n: 4, move: GAME[4], hash: H }), writeMessage('move', { round: 1, n: 5, move: 'bA1@3,-1', hash: H }), writeMessage('move', { round: 2, n: 4, move: GAME[4], hash: H }), 'junk', '{}', writeMessage('setup', { expansions: '', hostColor: 'b', round: 1, resume: false }), new Uint8Array(4)]) say(p.friend, bad);
   say(p.friend, 'move', { round: 1, n: 3, move: GAME[3], hash: H }); // the last move again: harmless
   wait();
   expect(p.host.link.strikes).toBe(8);
@@ -62,14 +62,16 @@ it('hangs up after 20 bad messages, or a flood of good ones', () => {
   expect(p.host.table.match.result()).toBe(null);
   say(p.friend, 'junk');
   wait();
-  expect(p.host.table.match.result()).toEqual({ winner: null, reason: 'lost' });
-  expect(p.host.events).toEqual(['lost:junk']);
-  expect(p.friend.table.match.result()).toEqual({ winner: null, reason: 'lost' }); // the other side sees the line drop
-  for (const [type, fields] of [['ping', {}], ['sync', { round: 1, text: '1|MLP||', hash: new Match('MLP').hash, reply: false }], ['chat', { id: 1 }]]) {
+  expect(p.host.table.match.result()).toEqual({ winner: 'w', reason: 'left', by: 'b' }); // no dodging a loss by getting thrown out
+  expect(p.friend.events).toEqual(['away']);
+  relink(p); // and no way back in
+  wait();
+  expect(p.host.session.link).toBe(null);
+  for (const [type, fields] of [['ping', {}], ['sync', { round: 1, text: '1|MLP||', hash: new Match('MLP').hash, why: 'mend' }], ['chat', { id: 1 }]]) {
     const q = pair();
     for (let i = 0; i < 300; i++) say(q.friend, type, fields);
     wait();
-    expect(q.host.events, type).toEqual(['lost:junk']);
+    expect(q.host.table.match.result(), type).toEqual({ winner: 'w', reason: 'left', by: 'b' });
   }
 });
 it('different versions are told, and nobody starts', () => {
@@ -140,13 +142,13 @@ it('drift that shows up as an illegal move is mended too', () => {
 it('a sync is no undo button', () => {
   const p = pair();
   play(p, GAME.slice(0, 11));
-  say(p.friend, 'sync', { round: 1, text: `1|MLP|${GAME.slice(0, 2).join(';')}|`, hash: H, reply: false }); // "let's go back to move 2"
+  say(p.friend, 'sync', { round: 1, text: `1|MLP|${GAME.slice(0, 2).join(';')}|`, hash: H, why: 'mend' }); // "let's go back to move 2"
   wait(1000);
   expect(p.host.table.match.history).toEqual(GAME.slice(0, 11));
   expect(p.host.table.match.result()).toEqual({ winner: null, reason: 'broken' });
   const q = pair();
   play(q, GAME.slice(0, 4));
-  for (let i = 0; i < 3; i++) say(q.friend, 'sync', { round: 1, text: q.host.table.match.toText(), hash: q.host.table.match.hash, reply: false }); // nothing was wrong
+  for (let i = 0; i < 3; i++) say(q.friend, 'sync', { round: 1, text: q.host.table.match.toText(), hash: q.host.table.match.hash, why: 'mend' }); // nothing was wrong
   wait(1000);
   expect(q.host.link.strikes).toBe(3);
   play(q, GAME.slice(4));
@@ -186,20 +188,21 @@ it('resigning reaches the other side, and crossing messages settle the same way'
   wait();
   expect(ends(p)).toEqual(Array(2).fill({ winner: 'w', reason: 'queen' }));
 });
-it('a dropped line or a long silence ends the game; a pause does not', () => {
+it('a dropped line or a long silence pauses the game, and quiet thinking does not', () => {
   const p = pair();
   play(p, GAME.slice(0, 4));
   p.friend.link.close();
   wait();
-  expect(p.host.table.match.result()).toEqual({ winner: null, reason: 'lost' });
+  expect(p.host.events).toEqual(['away']);
+  expect(p.host.table.match.result()).toBe(null);
   const q = pair();
   wait(10 * 60_000); // both just thinking
-  expect(q.host.table.match.result()).toBe(null);
+  expect(q.host.events).toEqual([]);
   q.friend.link.send = () => {};
   wait(NET.silentMs - 10_000);
-  expect(q.host.table.match.result()).toBe(null);
+  expect(q.host.events).toEqual([]);
   wait(20_000);
-  expect(q.host.table.match.result()).toEqual({ winner: null, reason: 'lost' });
+  expect(q.host.events).toEqual(['away']);
 });
 it('a line that drops after the game leaves the result alone', () => {
   const p = pair();
@@ -227,7 +230,7 @@ it('wrong hashes on a right board do not open a way back', () => {
   }
   expect(p.host.link.strikes).toBe(6); // one for each
   same(p);
-  say(p.friend, 'sync', { round: 1, text: `1|MLP|${GAME[0]}|`, hash: H, reply: false });
+  say(p.friend, 'sync', { round: 1, text: `1|MLP|${GAME[0]}|`, hash: H, why: 'mend' });
   wait(1000);
   expect(p.host.table.match.history.length).toBe(12); // not rolled back
 });
@@ -242,7 +245,7 @@ it('a sync that comes in after a resignation does not bring the game back', () =
     else say(p.friend, 'resign', { round: 1, n: 6 });
     wait(100);
     const { ...end } = p.host.table.match.result();
-    say(p.friend, 'sync', { round: 1, text: `1|MLP|${GAME.slice(0, 5).join(';')}|`, hash: H, reply: true });
+    say(p.friend, 'sync', { round: 1, text: `1|MLP|${GAME.slice(0, 5).join(';')}|`, hash: H, why: 'reply' });
     wait(NET.mendMs * 2);
     expect(p.host.table.match.result()).toEqual(end);
     expect(end.reason).toBe('resign');
@@ -262,11 +265,6 @@ it('a winning move that arrived before the line dropped still counts', () => {
   expect(p.host.table.match.result()).toBe(null);
   wait(70_000);
   expect(p.host.table.match.result()).toEqual({ winner: 'w', reason: 'queen' });
-  const q = pair(); // and with nothing waiting, it ends at once
-  play(q, GAME.slice(0, 3));
-  q.friend.link.close();
-  wait();
-  expect(q.host.table.match.result()).toEqual({ winner: null, reason: 'lost' });
 });
 it('a host that connects but never gets going is given up on', () => {
   for (const words of [[], Array(NET.maxStrikes).fill('junk'), [writeMessage('hello', { v: NET.version, name: 'x', key: 'B'.repeat(22) })]]) {

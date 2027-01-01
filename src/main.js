@@ -1,6 +1,7 @@
 import './style.css';
 import { Match } from './game/match.js';
 import { localPlayer } from './players/local.js';
+import { setupSound, soundsPlayed } from './ui/sound.js';
 import { App } from './ui/app.js';
 import { el } from './ui/dom.js';
 import { createSettings } from './ui/settings.js';
@@ -12,7 +13,8 @@ const root = document.getElementById('app');
 const canvas = el('canvas', { 'aria-label': 'Game table' });
 root.append(canvas);
 const stage = createStage(canvas), camera = createCamera(stage), board = createBoard(stage);
-const app = new App({ root, stage, camera, board, settings: createSettings() });
+const settings = createSettings(), app = new App({ root, stage, camera, board, settings });
+setupSound(() => settings.get('sound'));
 if (location.hash.startsWith('#play=')) app.online.openLink(); // came here through a friend's link
 else app.showMenu();
 
@@ -33,6 +35,14 @@ if (new URLSearchParams(location.search).has('test')) {
     camera: () => ({ alpha: camera.cam.alpha, beta: camera.cam.beta, radius: camera.cam.radius, x: camera.cam.target.x, z: camera.cam.target.z, y: camera.cam.position.y }),
     bot: () => { const p = Object.values(game.players ?? {}).find(x => x.kind === 'bot'); return p ? { lastMs: p.lastMs, thinkMs: p.bot.thinkMs } : null; },
     speak: text => { game.speak(['w', 'b'].find(c => game.players[c].kind === 'bot'), text); return true; },
+    sounds: soundsPlayed,
+    line: () => app.online.line?.log() ?? null,
+    cut(ms) { // the line drops, and nobody gets through for a while
+      const { session } = app.online;
+      session.banned = true;
+      session.drop('gone');
+      setTimeout(() => { session.banned = false; }, ms);
+    },
     wire(text) { app.online.session.link.send(text); }, // say anything at all to the other browser
     load(text) { const match = Match.fromText(text); if (match) app.startSameScreen({ match }); return !!match; },
     // Swap in a player who can be made to answer whenever the test likes, even after the game is gone.

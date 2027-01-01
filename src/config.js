@@ -92,7 +92,7 @@ export const BOTS = [
 
 // Playing a friend. Two browsers talk directly; a matchmaking server only introduces them.
 export const NET = {
-  version: '1', // raise this whenever the rules or the messages change, so mixed versions are told to refresh
+  version: '2', // raise this whenever the rules or the messages change, so mixed versions are told to refresh
   idPrefix: 'buzzkill-',
   server: {}, // empty = the free PeerJS cloud server. Or { host, port, path, secure } for your own
   iceServers: [{ urls: 'stun:stun.l.google.com:19302' }], // helps the two browsers find each other
@@ -106,10 +106,17 @@ export const NET = {
   mends: 3, // times a game may be put back together before giving up
   doors: 4, // people who may be knocking at once
   helloMs: 10_000,
+  helloAgainMs: 1500, // the one who joins says hello this often until the host answers, in case one got lost
+  hellos: 12, // more than this many is a nuisance
   mendMs: 15_000,
   pingMs: 5000,
   silentMs: 60_000, // no word for this long means they're gone. Generous, because phones pause hidden tabs
   serverMs: 12_000, // reaching the matchmaking server
   joinMs: 20_000, // reaching the friend
+  chatMs: 2000, // one quick chat this often
+  chatGapMs: 1500, // theirs are dropped when closer together than this
+  claimMs: 180_000, // how long a friend may be gone before you can claim the win
+  drawEvery: 3, // turns between two draw offers
+  keepMs: 24 * 3600_000, // a saved game older than this is forgotten
   retryMs: [1000, 2000, 4000, 8000, 15_000], // growing gaps between tries
 };

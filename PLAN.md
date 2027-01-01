@@ -14,6 +14,7 @@ A 3D browser version of the board game Hive. Surround the other player's queen b
 - Step 4: a bot that searches in a worker, takes wins, stops losses, and beats random play.
 - Step 5: six bots with their own style, face and trash talk, and a win record for each.
 - Step 6: play a friend by link, browser to browser, with every move checked on both sides.
+- Step 7: games survive refreshes and dropped lines, plus quick chat, draw offers and rematches.
 
 ## 1. Decisions already made
 
@@ -223,7 +224,7 @@ src/
 
 **Known limit, don't try to hide it:** with no paid relay, a small number of network pairs can't connect directly. Show a message suggesting a different network or a phone hotspot. Leave a `config.js` slot for relay servers, empty by default.
 
-### Step 7: Reconnect, quick chat and rematch
+### Step 7: Reconnect, quick chat and rematch (done)
 **This step adds** the things that make online play not annoying.
 
 - **Reconnect:** both sides save the current game in the browser after every move. A dropped connection or refresh puts you back in the same game, with the same color. Show "friend disconnected, waiting" and retry with growing gaps. After 3 minutes, the player still there can claim the win or keep waiting.

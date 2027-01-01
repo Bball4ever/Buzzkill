@@ -8,10 +8,7 @@ export function remotePlayer(session) {
       session.seat(table);
     },
     turn() { session.theirTurn(); },
-    moved(text, match) {
-      const byThem = (match.ply % 2 ? 'w' : 'b') === table.color; // after the move, so odd means White just played
-      if (!byThem && text !== 'pass') session.ourMove(text, match);
-    },
+    moved(text, match) { session.moved(text, match); },
     ended(end, match) { session.ended(end, match); },
     stop() { session.unseat(table); },
   };

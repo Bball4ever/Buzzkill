@@ -88,3 +88,18 @@ legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .link input { flex: 1 0 100%; margin: 0; }
 .link button { flex: 1; }
 .note:empty { display: none; }
+.notice { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 92%; padding: 10px 16px; border-radius: 12px; border: 2px solid #6b4a33; background: var(--panel); text-align: center; z-index: 1; }
+.notice p { margin: 0; }
+.chat { position: absolute; right: 8px; bottom: 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
+.chat > * { pointer-events: auto; }
+.chat-open { min-width: 58px; min-height: 48px; padding: 0 8px; }
+.chat-panel { width: min(340px, calc(100vw - 16px)); margin: 0; padding: 12px; position: relative; z-index: 3; }
+.chat-choices { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 10px; }
+.chat-choices button { grid-column: span 3; padding: 0 6px; }
+.chat-choices .face { grid-column: span 1; padding: 2px; }
+.emote { display: block; width: 100%; max-width: 48px; margin: auto; }
+.speech .emote { width: 48px; }
+.speech > strong { padding-left: 6px; }
+.score { font-size: 1.1rem; font-weight: 700; }
+.winner p:empty { display: none; }
+button:disabled { opacity: 0.55; cursor: default; }
