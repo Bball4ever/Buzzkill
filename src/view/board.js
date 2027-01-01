@@ -5,7 +5,7 @@ import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { MOTION, VIEW } from '../config.js';
 import { pieceMesh } from './bugs.js';
 import { cellKey, hexToWorld, worldToHex } from './hex.js';
-import { throwMark, walkMark } from './tiles.js';
+import { ringMark, throwMark, walkMark } from './tiles.js';
 
 const H = VIEW.tile.height;
 const smooth = t => t * t * (3 - 2 * t);
@@ -24,15 +24,15 @@ export function createBoard(stage) {
     m.alpha = VIEW.mark.alpha;
     return m;
   };
-  const markBase = { walk: walkMark(scene), throw: throwMark(scene) };
-  for (const kind of ['walk', 'throw']) {
+  const markBase = { walk: walkMark(scene), throw: throwMark(scene), ring: ringMark(scene) };
+  for (const kind of ['walk', 'throw', 'ring']) {
     markBase[kind].material = markSkin(kind);
     markBase[kind].setEnabled(false);
   }
   const models = new Map(); // 'wQ' -> hidden original
   const pieces = new Map(); // id -> { mesh, q, r, level }
   const heights = new Map();
-  let marks = [], run = null, lifted = null;
+  let marks = [], run = null, lifted = null, ghost = null, reduced = false;
 
   function model(id) {
     const kind = id.slice(0, 2);
@@ -95,6 +95,7 @@ export function createBoard(stage) {
     // Make the table match exactly: [{ q, r, stack: ids }]
     sync(cells) {
       stop();
+      board.preview(null);
       const keep = new Set();
       heights.clear();
       for (const { q, r, stack } of cells) {
@@ -115,6 +116,7 @@ export function createBoard(stage) {
     animate(id, path) {
       stop();
       const { mesh } = piece(id), steps = path.cells.length - 1;
+      if (reduced) return Promise.resolve(true); // the next sync puts it in place
       const ms = Math.min(MOTION.maxMs, MOTION.baseMs + MOTION.stepMs * steps);
       return new Promise(done => { run = { mesh, path, ms, start: performance.now(), done }; });
     },
@@ -125,7 +127,26 @@ export function createBoard(stage) {
       for (const x of [old, id]) if (x && pieces.has(x)) settle(pieces.get(x));
       stage.draw();
     },
-    // [{ cell: 'q,r', kind: 'walk' | 'throw' }]
+    setReducedMotion(on) { reduced = on; },
+    // Show a bug see-through at a cell, before the move is confirmed. null puts it back.
+    preview(id, cell) {
+      if (ghost) {
+        const { mesh } = pieces.get(ghost.id);
+        mesh.visibility = 1;
+        mesh.isPickable = true;
+        if (ghost.fresh) drop(ghost.id); else settle(pieces.get(ghost.id));
+        ghost = null;
+      }
+      if (id) {
+        ghost = { id, cell, fresh: !pieces.has(id) };
+        const { mesh } = piece(id), [q, r] = cell.split(',').map(Number), w = hexToWorld(q, r);
+        mesh.position.set(w.x, (heights.get(cell) || 0) * H + 0.05, w.z);
+        mesh.visibility = VIEW.ghost;
+        mesh.isPickable = false; // taps go to the space under it
+      }
+      stage.draw();
+    },
+    // [{ cell: 'q,r', kind: 'walk' | 'throw' | 'ring' }]
     mark(list) {
       for (const m of marks) m.dispose();
       marks = list.map(({ cell, kind }) => {
@@ -139,8 +160,9 @@ export function createBoard(stage) {
     },
     // What is really on the table, read back from the meshes.
     marksShown: () => marks.filter(m => m.isEnabled() && m.isVisible).map(m => { const { q, r } = worldToHex(m.position.x, m.position.z); return { cell: cellKey(q, r), kind: m.name }; }),
-    piecesShown: () => [...pieces.keys()].sort(),
-    liftedShown: () => [...pieces].filter(([, p]) => p.mesh.position.y > p.level * H + 0.1).map(([id]) => id),
+    piecesShown: () => [...pieces.keys()].filter(id => id !== ghost?.id).sort(),
+    ghostShown: () => { if (!ghost) return null; const { mesh } = pieces.get(ghost.id), { q, r } = worldToHex(mesh.position.x, mesh.position.z); return { id: ghost.id, cell: cellKey(q, r), alpha: mesh.visibility }; },
+    liftedShown: () => [...pieces].filter(([id, p]) => id !== ghost?.id && p.mesh.position.y > p.level * H + 0.1).map(([id]) => id),
     get moving() { return !!run; },
     // The cell under a point on the page, or null when it is far off the table.
     cellAt(x, y) {

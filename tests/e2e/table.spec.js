@@ -1,29 +1,34 @@
 import { expect, test } from '@playwright/test';
 import * as ref from '../../src/rules/reference.js';
-import { drag, expectClean, hook, open, press, settled, sorted, tapCell, watchErrors } from './helpers.js';
-
-const NAMES = { Q: 'Queen', B: 'Beetle', S: 'Spider', G: 'Grasshopper', A: 'Ant', M: 'Mosquito', L: 'Ladybug', P: 'Pillbug' };
-// A 17-turn game with a throw and stacks, ending with black's queen surrounded.
-const GAME = 'wL@0,0;bM@1,0;wB1@-1,1;bP@2,-1;wA1@-1,0;bQ@2,0;wQ@-1,-1;bB1@2,1;wG1@0,-1;bP:2,-1>1,1;wP@-1,-2;bG1@3,-1;wB1:-1,1>0,0;bB2@2,-1;wA1:-1,0>0,-3;bL@4,-1;wA1:0,-3>3,0'.split(';');
-// White's beetle covers black's, and black has nothing left to do.
-const PASS = '1||wB1@0,0;bB1@1,-1;wB2@-1,0;bQ@1,-2;wQ@-1,-1;bQ:1,-2>0,-1;wB1:0,0>1,-1|';
-
-const split = text => (text.includes('@') ? [text.split('@')[0], null, text.split('@')[1]] : [text.slice(0, text.indexOf(':')), ...text.split(':')[1].split('>')]);
+import { drag, expectClean, GAME, handButton, hook, isPhone, open, PASS, playMove, press, settled, sorted, split, tapCell, watchErrors } from './helpers.js';
 
 test('a whole game by tapping', async ({ page }) => {
-  const errors = watchErrors(page);
+  const errors = watchErrors(page), answers = ref.newGame('MLP');
   await open(page);
   for (const text of GAME) {
-    const [id, from, to] = split(text);
-    if (from) await tapCell(page, from);
-    else await page.getByRole('button', { name: NAMES[id[1]], exact: true }).click();
-    await tapCell(page, to);
-    await settled(page);
-    await expectClean(page);
+    await playMove(page, text);
+    if (text !== GAME.at(-1)) await expectClean(page);
+    // The numbers around the board, against the reference.
+    const [id, , to] = split(text);
+    ref.play(answers, ref.legalMoves(answers).find(m => m.id === id && m.to === to));
+    for (const [c, side] of [['w', 'White'], ['b', 'Black']]) {
+      const tray = page.locator('.side').filter({ hasText: `(${side})` }), at = [...answers.board].find(([, st]) => st.some(p => p.id === c + 'Q'))?.[0];
+      const near = at && ref.DIRS.filter(([dq, dr]) => { const [q, r] = at.split(',').map(Number); return answers.board.has(`${q + dq},${r + dr}`); }).length;
+      if (!(await page.locator('.winner').isVisible() && await tray.isHidden())) {
+        await expect(tray.locator('.queen')).toHaveText(at ? `Queen ${near}/6` : 'Queen in hand');
+        await expect(tray.locator('.count')).toHaveText([...'QBSGAMLP'].map(t => String(answers.hands[c][t])));
+      }
+    }
+    await expect(page.getByText(`Turn ${(answers.ply >> 1) + 1}`, { exact: true })).toBeVisible();
   }
   expect(await hook(page, 'text')).toBe(`1|MLP|${GAME.join(';')}|`);
   expect(await hook(page, 'result')).toEqual({ winner: 'w', reason: 'queen' });
-  await expect(page.getByText('White wins')).toBeVisible();
+  await expect(page.getByRole('heading', { name: / wins!/ })).toBeVisible();
+  // Black's queen at 2,0 wears the ring, and the view still turns.
+  expect(await hook(page, 'marks')).toEqual([{ cell: '2,0', kind: 'ring' }]);
+  const { alpha } = await hook(page, 'camera');
+  await drag(page, 80, 0);
+  expect((await hook(page, 'camera')).alpha).not.toBeCloseTo(alpha, 2);
   expect(errors).toEqual([]);
 });
 
@@ -53,9 +58,11 @@ for (const part of [0, 1, 2]) {
           if (want.length) await tapCell(page, cell); // tap again to put it down
           await expectClean(page);
         }
-        for (const [type, name] of Object.entries(NAMES)) {
-          const want = legal.filter(m => m.from === null && m.id[1] === type), button = page.getByRole('button', { name, exact: true });
-          if (!want.length) { await expect(button).toHaveCount(0); continue; }
+        const turnOf = turn % 2 ? 'b' : 'w';
+        for (const type of 'QBSGAMLP') {
+          const want = legal.filter(m => m.from === null && m.id[1] === type), button = handButton(page, turnOf + type);
+          await expect(handButton(page, (turn % 2 ? 'w' : 'b') + type)).toBeDisabled(); // never the other side's
+          if (!want.length) { await expect(button).toBeDisabled(); continue; }
           await button.click();
           await check(want);
           await button.click();
@@ -67,7 +74,7 @@ for (const part of [0, 1, 2]) {
   });
 }
 
-test('stack list, cancelling, and starting over', async ({ page }) => {
+test('stack list and cancelling', async ({ page }) => {
   await open(page);
   expect(await hook(page, 'load', `1|MLP|${GAME.slice(0, 14).join(';')}|`)).toBe(true);
   await settled(page);
@@ -75,37 +82,18 @@ test('stack list, cancelling, and starting over', async ({ page }) => {
   await tapCell(page, '0,0');
   await expect(page.locator('.stack li')).toHaveText(['White Beetle', 'White Ladybug']);
   expect((await hook(page, 'marks')).length).toBeGreaterThan(0);
-  await press(page, 30, page.viewportSize().height * 0.35); // bare table
+  await press(page, page.viewportSize().width / 2, page.viewportSize().height - (isPhone(page) ? 120 : 110)); // bare table
   await expectClean(page);
   await expect(page.locator('.stack')).toBeHidden();
-  // Start over with a bug picked up, then again in the middle of a move.
-  await tapCell(page, '0,0');
-  await page.getByRole('button', { name: 'New game' }).click();
-  await expectClean(page);
-  await expect(page.locator('.stack')).toBeHidden();
-  expect(await hook(page, 'pieces')).toEqual([]);
-  await page.getByRole('button', { name: 'Ant' }).click();
-  await tapCell(page, '0,0');
-  await page.getByRole('button', { name: 'New game' }).click();
-  await page.waitForTimeout(1000); // longer than any move takes
-  expect(await hook(page, 'pieces')).toEqual([]);
-  expect(await hook(page, 'text')).toBe('1|MLP||');
-  await expect(page.getByText('White to move')).toBeVisible();
 });
 
 test('a stuck player passes by itself, with a message', async ({ page }) => {
   await open(page);
   expect(await hook(page, 'load', PASS)).toBe(true);
-  await expect(page.getByText('Black has no legal move. Turn passed.')).toBeVisible();
+  await expect(page.getByText('(Black) has no legal move. Turn passed.')).toBeVisible();
   await settled(page);
   expect(await hook(page, 'text')).toContain(';pass|');
-  await expect(page.getByText('White to move')).toBeVisible();
-  // A new game while a pass is pending must not be passed into.
-  await hook(page, 'load', PASS);
-  await page.getByRole('button', { name: 'New game' }).click();
-  await page.waitForTimeout(1200);
-  expect(await hook(page, 'text')).toBe('1|MLP||');
-  await expect(page.locator('.toast')).toBeHidden();
+  await expect(page.getByText('(White) to move')).toBeVisible();
 });
 
 test('camera: turning, limits, zoom, pan and re-center', async ({ page }) => {

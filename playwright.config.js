@@ -5,7 +5,7 @@ export default defineConfig({
   workers: 3,
   fullyParallel: true,
   timeout: 120_000,
-  use: { baseURL: 'http://localhost:4173/Buzzkill/' },
+  use: { baseURL: 'http://localhost:4173/Buzzkill/', actionTimeout: 15_000 },
   projects: [
     { name: 'desktop', use: { viewport: { width: 1280, height: 800 } } },
     { name: 'phone', use: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } },

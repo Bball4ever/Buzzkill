@@ -1,5 +1,5 @@
 // One game: turn order, result and move list. The only place that applies moves to a live game.
-import { Engine } from '../rules/engine.js';
+import { Engine, TYPES } from '../rules/engine.js';
 import { pathOf } from '../rules/paths.js';
 import { EXPANSIONS, gameText, moveText, parseGame, parseMove } from '../rules/notation.js';
 
@@ -23,6 +23,13 @@ export class Match {
   get ply() { return this.#engine.ply; }
   get turn() { return this.ply % 2 ? 'b' : 'w'; }
   get hash() { return this.#engine.hash; }
+  get turnNumber() { return (this.ply >> 1) + 1; } // each player's 1st, 2nd, 3rd turn
+  hands() { // { w: { Q: 1, B: 2, ... }, b: ... }, only the bugs in this game
+    const side = c => Object.fromEntries([...TYPES].flatMap((t, i) => ('MLP'.includes(t) && !this.expansions.includes(t) ? [] : [[t, this.#engine.hands[c * 8 + i]]])));
+    return { w: side(0), b: side(1) };
+  }
+  queenSides(color) { const n = this.#engine.queenSides(color === 'w' ? 0 : 1); return n < 0 ? null : n; }
+  mustPlaceQueen() { return this.turnNumber === 4 && this.hands()[this.turn].Q === 1 && this.moves().every(m => m.id?.[1] === 'Q'); }
   board() { return this.#engine.board(); }
 
   // Legal moves as { id, from, to, by? }, [{ pass: true }] when stuck, [] once the game is over.
