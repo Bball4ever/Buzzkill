@@ -11,7 +11,7 @@ import { NET } from '../config.js';
 // port is for tests: a server on this computer, and no outside help.
 export function connect({ code, id, host, port = 0, on }) {
   let peer = null, dead = false, tries = 0, linked = false, known = false;
-  const timers = new Set(), links = new Set(), conns = new Set();
+  const timers = new Set(), links = new Set(), conns = new Set(), knocking = new Map();
   const later = (ms, f) => { const t = setTimeout(() => { timers.delete(t); if (!dead) f(); }, ms); timers.add(t); return t; };
   const trouble = kind => { if (!dead) on.trouble?.(kind); };
 
@@ -47,11 +47,12 @@ export function connect({ code, id, host, port = 0, on }) {
   };
   const welcome = conn => { // anyone with the link. Who gets to stay is the session's business
     if (conn.serialization !== 'raw') return conn.close();
-    let done = false;
-    const fail = () => { if (!done) { done = true; conn.close(); trouble('blocked'); } };
-    conn.on('open', () => { if (!done) { done = true; opened(conn); } });
-    conn.on('error', fail);
-    later(NET.joinMs, fail);
+    on.ready?.(); // someone is at the door, so any earlier trouble is old news
+    const fail = kind => { if (knocking.delete(conn)) { conn.close(); if (kind) trouble(kind); } };
+    knocking.set(conn, fail);
+    conn.on('open', () => { if (knocking.delete(conn)) opened(conn); });
+    conn.on('error', () => fail('blocked'));
+    later(NET.joinMs, () => fail()); // they may just have closed the page
   };
 
   const retry = () => later(NET.retryMs[Math.min(tries++, NET.retryMs.length - 1)], () => {
@@ -69,7 +70,7 @@ export function connect({ code, id, host, port = 0, on }) {
       ...(port ? { host: '127.0.0.1', port, path: '/', secure: false } : NET.server),
       config: { iceServers: port ? [] : [...NET.iceServers, ...NET.relays] }, // always set, or PeerJS adds servers of its own
     });
-    const slow = later(NET.serverMs, () => { if (!me.open && !linked) trouble('server'); });
+    const slow = later(NET.serverMs, () => { if (me === peer && !me.open && !linked) trouble('server'); });
     me.on('open', () => {
       if (dead || me !== peer) return;
       clearTimeout(slow);
@@ -85,7 +86,11 @@ export function connect({ code, id, host, port = 0, on }) {
     me.on('error', e => {
       if (dead || me !== peer) return;
       if (e.type === 'browser-incompatible') return trouble('old');
-      if (e.type === 'peer-unavailable') return trouble('expired');
+      if (e.type === 'peer-unavailable') {
+        if (!host) return trouble('expired');
+        for (const [conn, fail] of knocking) if (e.message.includes(conn.peer)) fail(); // that friend left before we were through
+        return;
+      }
       if (e.type === 'webrtc') return trouble('blocked');
       if (!linked) trouble('server'); // network, server-error, socket-error, socket-closed, unavailable-id...
     });

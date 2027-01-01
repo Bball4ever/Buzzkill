@@ -13,6 +13,7 @@ A 3D browser version of the board game Hive. Surround the other player's queen b
 - Step 3: menus, setup, trays, messages, Confirm Move, resigning, winner screen, saved settings.
 - Step 4: a bot that searches in a worker, takes wins, stops losses, and beats random play.
 - Step 5: six bots with their own style, face and trash talk, and a win record for each.
+- Step 6: play a friend by link, browser to browser, with every move checked on both sides.
 
 ## 1. Decisions already made
 
@@ -199,7 +200,7 @@ src/
 
 **If unsure:** if a match misses its number, strengthen the better bot. Don't sabotage the weaker one.
 
-### Step 6: Play a friend online
+### Step 6: Play a friend online (done)
 **This step adds** real games between two people in different places.
 
 **Flow:** Play a Friend, then pick the bugs and color, then get a link with Copy and Share buttons. The friend opens it, types a name, and the game starts. The game code is long and random, and sits after the `#` in the link.

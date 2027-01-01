@@ -24,7 +24,7 @@ export class Session {
     if (this.closed || this.doors.size >= NET.doors) return link.close();
     this.doors.add(link);
     Object.assign(link, { strikes: 0, tokens: NET.rate.burst, filled: Date.now() });
-    link.timer = setTimeout(() => this.leaveDoor(link, true), NET.helloMs);
+    link.timer = setTimeout(() => this.giveUp(link), NET.helloMs);
     link.onMessage = raw => this.receive(link, raw);
     link.onClose = () => this.gone(link);
     link.send(writeMessage('hello', { v: NET.version, name: this.name, key: this.key }));
@@ -33,6 +33,10 @@ export class Session {
     clearTimeout(link.timer);
     this.doors.delete(link);
     if (close) link.close();
+  }
+  giveUp(link) { // nothing sensible came through this door
+    this.leaveDoor(link, true);
+    if (!this.host) this.on.lost?.('gone');
   }
   atDoor(link, m) {
     if (m.type !== 'hello') return this.strike(link);
@@ -52,10 +56,13 @@ export class Session {
       if (Date.now() - this.heard > NET.silentMs) return this.drop('gone');
       this.send('ping');
     }, NET.pingMs);
-    if (this.host && !this.round) this.begin({ ...this.setup, round: 1 });
+    if (this.round) return;
+    if (this.host) this.begin({ ...this.setup, round: 1 });
+    else link.timer = setTimeout(() => this.drop('gone'), NET.helloMs); // said hello, but never set up a game
   }
   begin({ expansions, hostColor, round }) {
     this.round = round;
+    clearTimeout(this.link.timer);
     if (this.host) this.send('setup', { expansions, hostColor, round });
     this.on.start?.({ expansions, mine: this.host ? hostColor : other(hostColor), name: this.friend.name, round });
   }
@@ -81,7 +88,7 @@ export class Session {
   strike(link = this.link) {
     if (!link || ++link.strikes < NET.maxStrikes) return;
     if (link === this.link) this.drop('junk');
-    else this.leaveDoor(link, true);
+    else this.giveUp(link);
   }
   onSetup(m) {
     if (this.host || this.round) return this.strike();
@@ -94,8 +101,8 @@ export class Session {
   }
   unseat(table) {
     if (this.table !== table) return;
-    clearTimeout(this.mending?.timer);
-    this.table = this.mending = null;
+    this.stopMending();
+    this.table = null;
   }
   // Which move number may come from them now? null when it is our turn.
   get expected() {
@@ -117,22 +124,30 @@ export class Session {
   }
   theirTurn() { this.waiting = true; this.pump(); }
   pump() {
-    if (!this.waiting || this.mending || !this.queue.length) return;
+    if (!this.queue.length) return this.settle();
+    if (!this.waiting || this.mending) return;
     const { move, hash, n } = this.queue.shift(), { match, submit } = this.table;
     if (n !== match.ply || !submit(move)) { // illegal here. Cheating, or our boards differ
       this.queue = [];
       this.strike();
-      if (this.link) this.mend();
-      return;
+      return this.link ? this.mend() : this.settle();
     }
     this.waiting = false;
     if (match.hash === hash) this.agreed = match.ply; // vouches for everything before it too
-    else this.mend();
+    else {
+      this.strike();
+      if (this.link) this.mend();
+    }
+    this.settle();
   }
+  // The line is gone. Moves that already reached us still count (a hidden tab may not have drawn them yet), then it's over.
+  settle() { if (!this.link && !this.queue.length) this.table?.control.end('lost'); }
   ourMove(move, match) {
     this.send('move', { round: this.round, n: match.ply - 1, move, hash: match.hash });
   }
   ended(end, match) {
+    this.stopMending(); // or a late sync would bring the game back to life
+    this.queue = [];
     if (end.reason !== 'resign' || end.by === this.table.color) return;
     this.resignedAt = match.ply;
     this.send('resign', { round: this.round, n: match.ply });
@@ -165,7 +180,7 @@ export class Session {
   onSync(m) {
     const t = this.table;
     if (!t || m.round !== this.round) return this.strike();
-    if (t.match.result() && !this.mending) return;
+    if (t.match.result()) return;
     const theirs = parseGame(m.text), same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
     if (!this.mending) {
       if (m.reply) return this.strike(); // we never asked
@@ -175,25 +190,29 @@ export class Session {
       }
       this.mend(true);
     }
-    const { moves, hash, timer } = this.mending;
-    clearTimeout(timer);
-    this.mending = null;
+    const { moves, hash } = this.mending;
+    this.stopMending();
     if (same(theirs.moves, moves)) {
       if (m.hash !== hash) return this.broken(); // same moves, different boards: can't be fixed
+      this.agreed = Math.max(this.agreed, moves.length); // now both have vouched for all of it
       return t.control.freeze(false);
     }
     let n = 0;
     while (n < moves.length && moves[n] === theirs.moves[n]) n++;
     // Never further back than the last move both sides vouched for, or a bad sync would be an undo button.
     if (n < this.agreed || ++this.mends > NET.mends || theirs.expansions !== t.match.expansions) return this.broken();
+    this.agreed = n;
     if (n === moves.length) return t.control.freeze(false); // they drop what we don't have
     this.waiting = false;
     t.match = Match.fromText(gameText(theirs.expansions, moves.slice(0, n)));
     t.control.replace(t.match);
   }
-  broken() {
+  stopMending() {
     clearTimeout(this.mending?.timer);
     this.mending = null;
+  }
+  broken() {
+    this.stopMending();
     this.table?.control.end('broken');
     this.close();
   }
@@ -204,18 +223,24 @@ export class Session {
     else if (link === this.link) this.drop('gone');
   }
   drop(why) {
-    const { link, table } = this;
+    const { link } = this;
     clearInterval(this.pinger);
+    clearTimeout(link?.timer);
     this.link = null;
     link?.close();
-    table?.control.end('lost');
+    if (this.table) {
+      this.stopMending();
+      if (why === 'junk') this.queue = [];
+      this.settle();
+    }
     this.on.lost?.(why);
   }
   close() {
     if (this.closed) return;
     this.closed = true;
     clearInterval(this.pinger);
-    clearTimeout(this.mending?.timer);
+    clearTimeout(this.link?.timer);
+    this.stopMending();
     for (const d of [...this.doors]) this.leaveDoor(d, true);
     this.link?.close();
     this.link = null;

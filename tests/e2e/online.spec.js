@@ -118,10 +118,10 @@ test('clear messages when it does not work out', async ({ browser, page }) => {
   // Nobody behind the link, and a mangled link.
   await other.goto('about:blank');
   await join(other, link.replace(/play=.*/, `play=${'x'.repeat(22)}`));
-  await expect(other.getByRole('heading', { name: 'This link has expired' })).toBeVisible(WAIT);
+  await expect(other.getByRole('heading', { name: 'Nobody is waiting here' })).toBeVisible(WAIT);
   await other.goto('about:blank');
   await other.goto(link.slice(0, -5));
-  await expect(other.getByRole('heading', { name: 'This link has expired' })).toBeVisible(WAIT);
+  await expect(other.getByRole('heading', { name: "This link isn't complete" })).toBeVisible(WAIT);
   // No matchmaking server.
   await other.goto('about:blank');
   await invite(other, { port: 9199 });

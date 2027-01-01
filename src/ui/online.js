@@ -13,7 +13,8 @@ import { readStore, writeStore } from './settings.js';
 const NAME_KEY = 'buzzkill.name';
 const TROUBLE = {
   server: ["Can't reach the matchmaking server", 'It introduces you to your friend. Check your internet. Still trying...'],
-  expired: ['This link has expired', 'Nobody is waiting behind it. Ask your friend for a new one.'],
+  expired: ['Nobody is waiting here', 'The link may have expired. Ask your friend to open the game on their screen, or to send a new link.'],
+  mangled: ["This link isn't complete", 'Copy the whole link, or ask your friend for a new one.'],
   silent: ["Your friend isn't answering", 'Ask them to open the game on their screen, then try again.'],
   blocked: ["Your networks won't connect directly", 'Some networks block this. Try a different one, or a phone hotspot, on either side.'],
   old: ["This browser can't play online", 'Try a newer one.'],
@@ -88,7 +89,7 @@ export class Online {
     if (app.game.match && !app.game.match.result() && !await ask({ title: 'Join a new game?', text: 'You will leave the one you are playing.', buttons: [{ label: 'Stay', value: null }, { label: 'Join', value: true, main: true }] })) return true;
     app.game.stop(); // whatever was going on
     this.hangUp();
-    if (!code) this.fail('expired');
+    if (!code) this.fail('mangled');
     else app.show(el('h1', {}, 'Join the game'), el('p', {}, 'A friend wants to play you at Buzzkill.'), this.nameBox(),
       el('div', { class: 'choices' }, button('Main menu', () => app.showMenu()), button('Join', () => this.join(code), { class: 'main' })));
     return true;
@@ -100,7 +101,7 @@ export class Online {
   fail(kind, again) {
     this.hangUp(); // the link stays in the address, so a refresh comes back to it
     this.app.show(el('h1', {}, TROUBLE[kind][0]), el('p', { role: 'alert' }, TROUBLE[kind][1].replace(' Still trying...', '')),
-      el('div', { class: 'choices' }, button('Main menu', () => this.app.showMenu()), again && !['expired', 'full', 'old', 'gone'].includes(kind) && button('Try again', again, { class: 'main' })));
+      el('div', { class: 'choices' }, button('Main menu', () => this.app.showMenu()), again && !['full', 'old', 'gone'].includes(kind) && button('Try again', again, { class: 'main' })));
   }
 
   // --- both ---

@@ -65,11 +65,11 @@ it('hangs up after 20 bad messages, or a flood of good ones', () => {
   expect(p.host.table.match.result()).toEqual({ winner: null, reason: 'lost' });
   expect(p.host.events).toEqual(['lost:junk']);
   expect(p.friend.table.match.result()).toEqual({ winner: null, reason: 'lost' }); // the other side sees the line drop
-  for (const [type, fields] of [['ping', {}], ['sync', { round: 1, text: '1|MLP||', hash: H, reply: false }], ['chat', { id: 1 }]]) {
+  for (const [type, fields] of [['ping', {}], ['sync', { round: 1, text: '1|MLP||', hash: new Match('MLP').hash, reply: false }], ['chat', { id: 1 }]]) {
     const q = pair();
     for (let i = 0; i < 300; i++) say(q.friend, type, fields);
     wait();
-    expect(q.host.table.match.result()?.reason ?? q.host.events[0], type).toMatch(/lost|broken/);
+    expect(q.host.events, type).toEqual(['lost:junk']);
   }
 });
 it('different versions are told, and nobody starts', () => {
@@ -215,4 +215,68 @@ it('random messages never throw and never change the board by themselves', () =>
   wait();
   expect(p.host.table.match.history).toEqual(GAME.slice(0, 4));
   expect(parseMessage(p.host.link.sent[0]).type).toBe('hello');
+});
+it('wrong hashes on a right board do not open a way back', () => {
+  const p = pair();
+  for (const m of GAME.slice(0, 12)) {
+    if (p.host.table.match.turn === 'w') { play(p, [m]); continue; }
+    const real = p.friend.link.send; // the friend's moves all carry a wrong hash
+    p.friend.link.send = t => real(t.includes('"move"') ? t.replace(/"hash":"\w+"/, `"hash":"${H}"`) : t);
+    play(p, [m]);
+    p.friend.link.send = real;
+  }
+  expect(p.host.link.strikes).toBe(6); // one for each
+  same(p);
+  say(p.friend, 'sync', { round: 1, text: `1|MLP|${GAME[0]}|`, hash: H, reply: false });
+  wait(1000);
+  expect(p.host.table.match.history.length).toBe(12); // not rolled back
+});
+it('a sync that comes in after a resignation does not bring the game back', () => {
+  for (const quitter of ['host', 'friend']) {
+    const p = pair();
+    play(p, GAME.slice(0, 5));
+    p.friend.session.receive = () => {}; // the friend's answer is written by hand
+    say(p.friend, 'move', { round: 1, n: 5, move: GAME[5], hash: H });
+    wait(100);
+    if (quitter === 'host') p.host.table.resign();
+    else say(p.friend, 'resign', { round: 1, n: 6 });
+    wait(100);
+    const { ...end } = p.host.table.match.result();
+    say(p.friend, 'sync', { round: 1, text: `1|MLP|${GAME.slice(0, 5).join(';')}|`, hash: H, reply: true });
+    wait(NET.mendMs * 2);
+    expect(p.host.table.match.result()).toEqual(end);
+    expect(end.reason).toBe('resign');
+    expect(p.host.table.replaced).toBe(0);
+  }
+});
+it('a winning move that arrived before the line dropped still counts', () => {
+  const p = pair({ host: { slide: 10, setup: { expansions: 'MLP', hostColor: 'b' } } });
+  play(p, GAME.slice(0, 15));
+  p.host.table.slide = 60_000; // a hidden tab: its own move never finishes sliding
+  expect(p.host.table.play(GAME[15])).toBe(true);
+  wait();
+  expect(p.friend.table.play(GAME[16])).toBe(true);
+  wait();
+  p.friend.link.close();
+  wait();
+  expect(p.host.table.match.result()).toBe(null);
+  wait(70_000);
+  expect(p.host.table.match.result()).toEqual({ winner: 'w', reason: 'queen' });
+  const q = pair(); // and with nothing waiting, it ends at once
+  play(q, GAME.slice(0, 3));
+  q.friend.link.close();
+  wait();
+  expect(q.host.table.match.result()).toEqual({ winner: null, reason: 'lost' });
+});
+it('a host that connects but never gets going is given up on', () => {
+  for (const words of [[], Array(NET.maxStrikes).fill('junk'), [writeMessage('hello', { v: NET.version, name: 'x', key: 'B'.repeat(22) })]]) {
+    const friend = person(false), [a, b] = wire();
+    friend.session.knock(b);
+    for (const w of words) a.send(w);
+    const beat = setInterval(() => a.send(writeMessage('ping')), 1000);
+    wait(NET.helloMs * 2 + 1000);
+    clearInterval(beat);
+    expect(friend.events).toEqual(['lost:gone']);
+    expect(b.open).toBe(false);
+  }
 });
