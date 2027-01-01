@@ -24,7 +24,7 @@ export function createChat(send) { // send(id)
   return {
     root: el('div', { class: 'chat', hidden: true }, panel, open),
     get muted() { return muted; },
-    close: () => show(false),
+    close() { const was = !panel.hidden; show(false); return was; }, // true when there was something to close
     reset(shown, keepMuted = false) { // a new game starts closed and ready
       clearTimeout(wait);
       pause(false);

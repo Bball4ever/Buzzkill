@@ -1,4 +1,3 @@
-import './style.css';
 import { Match } from './game/match.js';
 import { localPlayer } from './players/local.js';
 import { setupSound, soundsPlayed } from './ui/sound.js';
@@ -9,17 +8,29 @@ import { createBoard } from './view/board.js';
 import { createCamera } from './view/camera.js';
 import { createStage } from './view/scene.js';
 
-const root = document.getElementById('app');
-const canvas = el('canvas', { 'aria-label': 'Game table' });
-root.append(canvas);
-const stage = createStage(canvas), camera = createCamera(stage), board = createBoard(stage);
-const settings = createSettings(), app = new App({ root, stage, camera, board, settings });
-setupSound(() => settings.get('sound'));
-if (location.hash.startsWith('#play=')) app.online.openLink(); // came here through a friend's link
-else app.showMenu();
+const breathe = () => new Promise(done => setTimeout(done)); // lets the loading bar move
+export async function start(progress) {
+  const root = document.getElementById('app'), test = new URLSearchParams(location.search).has('test');
+  const canvas = el('canvas', { 'aria-label': 'Game table' });
+  root.append(canvas);
+  progress(0.6);
+  await breathe();
+  const stage = createStage(canvas), camera = createCamera(stage), board = createBoard(stage);
+  progress(0.8);
+  await breathe();
+  board.prepare();
+  progress(0.95);
+  await breathe();
+  const settings = createSettings(), app = new App({ root, stage, camera, board, settings });
+  setupSound(() => settings.get('sound'));
+  if (location.hash.startsWith('#play=')) app.online.openLink(); // came here through a friend's link
+  else app.showMenu();
+  if (test) addHooks({ app, board, camera, stage });
+  else app.watchSpeed(); // not in tests, which draw without a graphics card
+}
 
-if (new URLSearchParams(location.search).has('test')) {
-  // For browser tests: read what is on screen, and load a saved game (every move in it is still checked).
+// For browser tests: read what is on screen, and load a saved game (every move in it is still checked).
+function addHooks({ app, board, camera, stage }) {
   const { game } = app;
   window.buzzkill = {
     marks: board.marksShown,
@@ -36,7 +47,11 @@ if (new URLSearchParams(location.search).has('test')) {
     bot: () => { const p = Object.values(game.players ?? {}).find(x => x.kind === 'bot'); return p ? { lastMs: p.lastMs, thinkMs: p.bot.thinkMs } : null; },
     speak: text => { game.speak(['w', 'b'].find(c => game.players[c].kind === 'bot'), text); return true; },
     sounds: soundsPlayed,
-    line: () => app.online.line?.log() ?? null,
+    cursor: board.cursorShown,
+    occupied: () => game.match.board().map(c => `${c.q},${c.r}`),
+    party: () => game.partying,
+    quality: () => ({ shadows: stage.sun.shadowEnabled, width: stage.engine.getRenderingCanvas().width }),
+    tooSlow: () => app.tooSlow(),
     cut(ms) { // the line drops, and nobody gets through for a while
       const { session } = app.online;
       session.banned = true;

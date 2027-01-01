@@ -3,12 +3,26 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="A 3D board game about trapping the other player's queen bee. Play bots, a friend online, or on one screen." />
     <title>Buzzkill</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 3 91 27v46L50 97 9 73V27z' fill='%23f2b632'/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <div id="app"></div>
-    <script type="module" src="/src/main.js"></script>
+    <div id="loading">
+      <h1>Buzzkill</h1>
+      <p>Waking up the bugs...</p>
+      <progress id="loading-bar" max="1" value="0" aria-label="Loading"></progress>
+      <noscript>Buzzkill needs JavaScript turned on.</noscript>
+    </div>
+    <script>
+      // If even the loader can't be fetched, say so instead of waiting forever.
+      function loadFailed() {
+        document.querySelector('#loading p').textContent = "The game couldn't load. Check your connection, then reload the page.";
+        document.getElementById('loading-bar').hidden = true;
+      }
+    </script>
+    <script type="module" src="/src/boot.js" onerror="loadFailed()"></script>
   </body>
 </html>

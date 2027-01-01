@@ -1,12 +1,15 @@
 // One game on screen: turns taps into moves for the match, and shows what the match says.
-import { BUG_NAMES, CAMERA, UI } from '../config.js';
+import { BUG_NAMES, CAMERA, UI, WIN } from '../config.js';
 import { Match } from '../game/match.js';
+import { createConfetti } from './confetti.js';
 import { ask, closeDialog } from './dialog.js';
 import { el } from './dom.js';
 import { bugIcon } from './icons.js';
 import { sound } from './sound.js';
+import { isArrow, nearest, steer } from './steer.js';
 import { portrait } from './portraits.js';
 
+const LANDS = { place: 'clack', walk: 'clack', climb: 'climb', hop: 'hop', throw: 'throw' };
 const SIDE = { w: 'White', b: 'Black' };
 const other = c => (c === 'w' ? 'b' : 'w');
 const button = (label, onclick, props = {}) => el('button', { type: 'button', onclick, ...props }, label);
@@ -15,6 +18,7 @@ export class GameScreen {
   // hooks: { again(), menu(), settings() }
   constructor({ root, stage, camera, board, settings, hooks }) {
     Object.assign(this, { stage, camera, board, settings, hooks });
+    this.partying = false;
     this.token = 0; // changes with every start and stop, so late callbacks know to quit
     this.match = null;
     this.status = el('div', { class: 'status', role: 'status' });
@@ -38,7 +42,8 @@ export class GameScreen {
     this.bottom = el('div', { class: 'bottom' }, this.bottomTray, this.winner);
     this.mid = el('div', { class: 'mid' }, this.notice, this.speech, this.toast, this.stack, this.confirmBar);
     this.root = el('div', { class: 'hud', hidden: true }, this.top, this.mid, this.bottom);
-    root.append(this.root);
+    this.confetti = createConfetti();
+    root.append(this.root, this.confetti.layer);
   }
 
   // players: { w, b } (see players/local.js), names: { w, b }, bottom: colour whose tray sits at the bottom,
@@ -69,7 +74,10 @@ export class GameScreen {
     this.next();
   }
   stop() { // leave nothing behind
+    this.endParty();
+    this.board.setCursor(null);
     this.token++;
+    this.tune = null;
     clearTimeout(this.passTimer);
     clearTimeout(this.toastTimer);
     this.hush();
@@ -119,9 +127,14 @@ export class GameScreen {
     this.showPressed(type);
   }
   tapAt(x, y, pointer) {
+    if (!this.match) return;
+    this.board.setCursor(null);
+    this.tapCell(this.board.cellAt(x, y), pointer);
+  }
+  tapCell(cell, pointer) {
     if (!this.match || this.busy) return;
-    const cell = this.board.cellAt(x, y), move = this.targets.get(cell);
-    if (move && this.myTurn) return this.settings.get('confirm') ?? pointer !== 'mouse' ? this.hold(move) : this.submit(this.match.turn, move); // on for touch, off for a mouse
+    const move = this.targets.get(cell);
+    if (move && this.myTurn) return this.settings.get('confirm') ?? (pointer === 'keys' ? matchMedia('(pointer: coarse)').matches : pointer !== 'mouse') ? this.hold(move) : this.submit(this.match.turn, move); // on for touch, off for a mouse
     const stack = this.match.board().find(c => `${c.q},${c.r}` === cell)?.stack, id = stack?.at(-1);
     const again = id && this.picked?.id === id;
     const moves = id && !again && this.myTurn ? this.match.moves().filter(m => m.from === cell && m.id === id) : [];
@@ -144,6 +157,33 @@ export class GameScreen {
     if (move && this.myTurn) this.submit(this.match.turn, move);
   }
 
+  // Keys: arrows go from space to space (or bug to bug when none is picked), Enter taps, Escape lets go.
+  key(key) { // true when the key was used
+    if (!this.match) return false;
+    const at = this.board.cursorShown();
+    if (key === 'Escape') {
+      if (this.picked) this.clearSelection();
+      else { this.board.setCursor(null); this.stack.hidden = true; }
+      return true;
+    }
+    if (key === 'Enter') {
+      if (this.waiting && (!at || at === this.waiting.to)) this.confirm();
+      else if (at) this.tapCell(at, 'keys');
+      else return false;
+      return true;
+    }
+    if (!isArrow(key)) return false;
+    if (this.busy) return true;
+    const cells = this.targets.size ? [...this.targets.keys()] : this.match.board().map(c => `${c.q},${c.r}`);
+    if (!cells.length) this.say('Press Tab to reach your bugs, then Enter to pick one up.');
+    else {
+      const spots = cells.map(cell => ({ cell, ...this.board.screenPoint(cell) })), { top, bottom } = this.insets();
+      const next = at ? steer(this.board.screenPoint(at), key, spots) : nearest({ x: innerWidth / 2, y: (top + innerHeight - bottom) / 2 }, spots);
+      if (next) this.board.setCursor(next);
+    }
+    return true;
+  }
+
   // --- playing ---
   // The one way in for every kind of player. False when it is not their turn or the move is illegal.
   submit(color, move) {
@@ -158,19 +198,22 @@ export class GameScreen {
   async after(move, path) {
     const token = this.token, id = typeof move === 'string' ? move.slice(0, move.search(/[@:]/)) : move.id;
     this.clearSelection();
+    this.board.setCursor(null);
     this.busy = true;
+    document.activeElement?.closest('.tray button')?.blur(); // it is about to be switched off, and would swallow the next key
     this.refresh();
     await this.board.animate(id, path);
     if (token !== this.token) return;
     this.busy = false;
     this.board.sync(this.match.board());
+    sound(LANDS[path.kind]);
     this.camera.frameIfNeeded(this.corners(), this.insets());
     this.refresh();
-    this.next();
+    this.next(true);
   }
-  next() {
+  next(moved = false) { // moved: somebody just did, so this isn't a game being picked up again
     const { match, token } = this;
-    if (match.result()) return this.finish();
+    if (match.result()) return this.finish(moved, moved);
     const color = match.turn;
     if (match.moves()[0].pass) { // stuck: pass by itself
       this.busy = true;
@@ -180,16 +223,18 @@ export class GameScreen {
         this.tell('moved', 'pass');
         this.busy = false;
         this.refresh();
-        this.next();
+        this.next(true);
       }, UI.passDelayMs);
       return;
     }
     if (match.mustPlaceQueen() && this.players[color].kind === 'local') this.say(`${this.names[color]} (${SIDE[color]}) must place the queen now.`);
-    if (color === this.mine && match.ply && this.players[other(color)].kind === 'remote') sound('turn');
+    if (moved && color === this.mine) sound('turn');
     if (token === this.token) this.players[color].turn(match);
   }
-  finish() {
+  finish(fresh = true, party = false) { // fresh: it ended just now. party: with a bug landing
+    this.endParty(); // an online ending can be overruled while the last one is still being celebrated
     this.clearSelection();
+    this.board.setCursor(null);
     closeDialog();
     const end = this.match.result(), { winner, reason } = end;
     this.tell('ended', end);
@@ -218,7 +263,25 @@ export class GameScreen {
     this.refresh();
     const queens = this.match.board().filter(c => c.stack.some(id => id[1] === 'Q' && this.match.queenSides(id[0]) === 6));
     this.board.mark(queens.map(c => ({ cell: `${c.q},${c.r}`, kind: 'ring' })));
-    this.camera.frameIfNeeded(this.corners(), this.insets());
+    const won = winner && (this.mine ?? winner) === winner;
+    const tune = winner ? (won ? 'win' : 'lose') : null;
+    if (fresh && tune && tune !== this.tune) sound(tune);
+    this.tune = tune;
+    if (party && reason === 'queen' && !this.settings.get('reducedMotion') && !document.hidden) this.party(queens[0], won);
+    else this.camera.frameIfNeeded(this.corners(), this.insets());
+  }
+  party({ q, r }, won) { // swing round to the trapped queen, with confetti for the winner
+    this.partying = true;
+    this.camera.swing(this.board.cornersOf(q, r, WIN.view), this.insets(), { turn: WIN.turn, ms: WIN.swingMs });
+    if (won) this.confetti.start();
+    this.partyTimer = setTimeout(() => this.endParty(), Math.max(WIN.swingMs, WIN.confettiMs));
+  }
+  endParty() { // by itself, or skipped with any tap or key
+    if (!this.partying) return;
+    this.partying = false;
+    clearTimeout(this.partyTimer);
+    this.confetti.stop();
+    this.camera.finish();
   }
   setNotice(...kids) { // a box that stays until it is taken away
     this.notice.replaceChildren(...kids.filter(Boolean));
@@ -262,6 +325,8 @@ export class GameScreen {
   resign(color) { this.conclude({ reason: 'resign', by: color }); }
   conclude(end, how) { if (this.match?.conclude(end, how)) this.cutShort(); }
   replace(match) { // the same game, put back to an agreed position
+    this.endParty();
+    this.board.setCursor(null);
     clearTimeout(this.passTimer);
     this.token++;
     this.busy = this.frozen = false;

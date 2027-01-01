@@ -63,7 +63,7 @@ test('clear messages when it does not work out', async ({ browser, page }) => {
   await expect(page.getByText('Waiting for your friend')).toBeVisible(WAIT);
   // A friend on another version of the game: both are told.
   const other = await person(browser, page);
-  await other.route('**/assets/index-*.js', async route => {
+  await other.route('**/assets/main-*.js', async route => {
     const r = await route.fetch(), body = await r.text(), changed = body.replace(/version:\s*([`"'])\d+\1/, 'version:"0"');
     expect(changed === body).toBe(false);
     await route.fulfill({ response: r, body: changed, headers: { ...r.headers(), 'cache-control': 'no-store' } });
@@ -72,7 +72,7 @@ test('clear messages when it does not work out', async ({ browser, page }) => {
   await expect(other.getByRole('heading', { name: 'You have different versions of the game' })).toBeVisible(WAIT);
   await expect(page.getByText('You have different versions of the game')).toBeVisible(WAIT);
   // The seat is still free for them once they refresh.
-  await other.unroute('**/assets/index-*.js');
+  await other.unroute('**/assets/main-*.js');
   await other.reload();
   await press(other, 'Join');
   await expect(page.locator('.hud')).toBeVisible(WAIT);

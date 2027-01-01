@@ -1,6 +1,38 @@
 # Buzzkill
 
-A 3D browser board game about trapping the other player's queen bee. Plays by Hive rules. In progress: see PLAN.md.
+A 3D browser board game about trapping the other player's queen bee. Plays by Hive rules, with the Mosquito, Ladybug and Pillbug included.
+
+- **Play a Bot:** six opponents, from Doug the Slug (Easiest) to Queen Mildred (Hardest).
+- **Play a Friend:** send a link, no accounts.
+- **Same Screen:** two players, one device.
+
+Everything you see and hear is made in code. Works with a mouse, a touch screen or a keyboard.
+
+## Play
+
+Once GitHub Pages is on (below), the game lives at https://bball4ever.github.io/Buzzkill/
+
+1. Tap a bug in your hand or on the table. The spaces it can go to light up.
+2. Tap a lit space. On a touch screen, press **Confirm**.
+3. Surround the other queen on all 6 sides to win. Your own queen must be down by your 4th turn.
+
+Pink spaces are where a Pillbug can throw a bug.
+
+**View:** drag to turn it, pinch or scroll to zoom, two fingers or right drag to move it. Lost? Press **Re-center**.
+
+**Keyboard:** Tab reaches your bugs and the buttons, arrow keys move between spaces, Enter picks, Escape cancels.
+
+## Play a friend online
+
+1. Press **Play a Friend**, choose a name and the extra bugs, then **Make a link**.
+2. Send the link, and keep the page open until your friend joins.
+3. If someone refreshes or loses signal, the game picks up where it was. After 3 minutes away, the other player can claim the win.
+
+**Known limit:** the two browsers talk straight to each other. PeerJS's free public server only introduces them. Some work, school and mobile networks block that kind of connection. If it won't connect, try another network, such as a phone hotspot.
+
+## Turn on the website
+
+In the repository on GitHub: **Settings > Pages > Source > GitHub Actions**. Every merge to `main` then publishes the game.
 
 ## Run it
 
@@ -14,4 +46,13 @@ npm run dev
 - `npm run test:rules`: the rules tests
 - `npm test`: all unit tests
 - `npm run build && npm run test:smoke`: browser tests against the built site
-- `npm run test:slow`: the long rules checks
+- `npm run test:slow`: the long rules checks and bot matches
+
+## How it's laid out
+
+- `src/rules/`: what is legal. Nothing else decides that.
+- `src/game/match.js`: one game: whose turn, the history, the result.
+- `src/bots/`, `src/players/`, `src/net/`: who makes the moves: bots, people, friends online.
+- `src/view/` and `src/ui/`: the 3D table, and everything around it.
+- `src/config.js`: every number you might want to tune.
+- `PLAN.md`: the steps and decisions behind it all.

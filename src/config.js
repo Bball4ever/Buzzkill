@@ -5,11 +5,14 @@ export const VIEW = {
   colors: { w: '#f3e6c8', b: '#34363c', background: '#2a1a12' },
   bugs: { Q: '#f2b21b', B: '#8f4fc9', S: '#a8622d', G: '#4fae3a', A: '#2f7fe0', M: '#98a1ab', L: '#dc3328', P: '#14a79b' },
   limbs: { w: '#4a3a2c', b: '#d9d2c4' }, // legs contrast with the tile
-  mark: { walk: '#5dffa0', throw: '#ff4fb0', ring: '#ff3b30', alpha: 0.78, lift: 0.03 },
+  mark: { walk: '#5dffa0', throw: '#ff4fb0', ring: '#ff3b30', cursor: '#ffffff', alpha: 0.78, lift: 0.03 },
   ghost: 0.55,
   liftHeight: 0.45,
   shadowMap: 1024,
   table: 90,
+  lowScale: 0.6, // how sharp Low graphics are, next to High
+  slowFps: 29, // just under 30, so a screen that only does 30 isn't called slow. Under this for slowSeconds in a row, graphics go to Low by themselves, once
+  slowSeconds: 5,
 };
 export const CAMERA = {
   fov: 0.8,
@@ -22,6 +25,7 @@ export const CAMERA = {
   framePadding: 1.3, // hex sizes kept clear around the group
   minFrameRadius: 11,
 };
+export const WIN = { swingMs: 1400, turn: 0.6, view: 3.2, confetti: 110, confettiMs: 2200 }; // the winning moment
 export const INPUT = { tapSlop: 10 };
 export const MOTION = { maxMs: 800, baseMs: 260, stepMs: 110, hopHeight: 0.7, settleMs: 160 };
 export const UI = { passDelayMs: 900, toastMs: 3500, talkEvery: 3, talkMs: 4500 };

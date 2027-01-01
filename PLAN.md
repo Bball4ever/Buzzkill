@@ -15,6 +15,7 @@ A 3D browser version of the board game Hive. Surround the other player's queen b
 - Step 5: six bots with their own style, face and trash talk, and a win record for each.
 - Step 6: play a friend by link, browser to browser, with every move checked on both sides.
 - Step 7: games survive refreshes and dropped lines, plus quick chat, draw offers and rematches.
+- Step 8: sounds, the winning moment, Low graphics, keyboard play, a loading bar, and the README.
 
 ## 1. Decisions already made
 
@@ -236,7 +237,7 @@ src/
 
 **Done when** tests refresh each side mid-game, cut the connection for 10 seconds, and play 2 rematches, with both boards identical after each.
 
-### Step 8: Polish and full check
+### Step 8: Polish and full check (done)
 **This step adds** the finish, and proves the whole thing holds up.
 
 - Sounds made in code: tile clack, climb, hop, throw, your turn, win, lose. Nothing plays before the first tap.

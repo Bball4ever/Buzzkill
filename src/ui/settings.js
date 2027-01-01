@@ -13,10 +13,10 @@ export function writeStore(key, value) {
 export function createSettings() {
   const listeners = new Set(), raw = readStore(KEY), saved = {};
   if (raw && typeof raw === 'object') {
-    for (const k of ['sound', 'confirm', 'reducedMotion']) if (typeof raw[k] === 'boolean') saved[k] = raw[k];
+    for (const k of ['sound', 'confirm', 'reducedMotion', 'autoLow']) if (typeof raw[k] === 'boolean') saved[k] = raw[k];
     if (GRAPHICS.includes(raw.graphics)) saved.graphics = raw.graphics;
   }
-  const defaults = { sound: true, confirm: null, reducedMotion: asks('(prefers-reduced-motion: reduce)'), graphics: 'high' };
+  const defaults = { sound: true, confirm: null, reducedMotion: asks('(prefers-reduced-motion: reduce)'), graphics: 'high', autoLow: false }; // autoLow: has the game turned graphics down by itself before?
   return {
     // confirm is null until the player chooses: then it goes by how they tap
     get: k => saved[k] ?? defaults[k],
