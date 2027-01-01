@@ -13,7 +13,9 @@ export function connect({ code, id, host, port = 0, on }) {
   let peer = null, keep = false, calling = false, hangUp = null, gaps = 0, again = 0, dead = false, tries = 0, linked = false, known = false;
   const timers = new Set(), links = new Set(), conns = new Set(), knocking = new Map();
   const later = (ms, f) => { const t = setTimeout(() => { timers.delete(t); if (!dead) f(); }, ms); timers.add(t); return t; };
-  const trouble = kind => { if (!dead) on.trouble?.(kind); };
+  const began = Date.now(), log = []; // what happened, for finding out why a game never started
+  const note = what => { log.push(`${Date.now() - began} ${what}`); if (log.length > 40) log.shift(); };
+  const trouble = kind => { note(`trouble ${kind}`); if (!dead) on.trouble?.(kind); };
 
   const wrap = conn => {
     const link = {
@@ -27,6 +29,7 @@ export function connect({ code, id, host, port = 0, on }) {
       onMessage: null, onClose: null,
     };
     const over = () => { conns.delete(conn); if (links.delete(link)) link.onClose?.(); };
+    note('link');
     links.add(link);
     conns.add(conn);
     conn.on('data', d => link.onMessage?.(d));
@@ -42,9 +45,11 @@ export function connect({ code, id, host, port = 0, on }) {
     const conn = peer.connect(NET.idPrefix + code, { serialization: 'raw', reliable: true });
     if (!conn) { calling = false; return noLuck('server'); }
     let done = false;
+    note('calling');
     const fail = hangUp = kind => { if (!done) { done = true; calling = false; conn.close(); noLuck(kind); } };
     conn.on('open', () => { if (!done) { done = true; calling = false; gaps = 0; opened(conn); } });
-    conn.on('error', () => fail('blocked'));
+    conn.on('error', e => { note(`call ${e.type} ${e.message}`); fail('blocked'); });
+    conn.on('iceStateChanged', s => note(`ice ${s}`));
     later(NET.joinMs, () => fail(conn.peerConnection?.remoteDescription ? 'blocked' : 'silent'));
   };
   const noLuck = kind => (keep ? redial() : trouble(kind));
@@ -60,7 +65,9 @@ export function connect({ code, id, host, port = 0, on }) {
     if (conn.serialization !== 'raw') return conn.close();
     on.ready?.(); // someone is at the door, so any earlier trouble is old news
     const fail = kind => { if (knocking.delete(conn)) { conn.close(); if (kind) trouble(kind); } };
+    note('knock');
     knocking.set(conn, fail);
+    conn.on('iceStateChanged', s => note(`ice ${s}`));
     conn.on('open', () => { if (knocking.delete(conn)) opened(conn); });
     conn.on('error', () => fail('blocked'));
     later(NET.joinMs, () => fail()); // they may just have closed the page
@@ -97,8 +104,9 @@ export function connect({ code, id, host, port = 0, on }) {
     });
     me.on('connection', conn => (host && !dead ? welcome(conn) : conn.close()));
     me.on('call', call => call.close());
-    me.on('disconnected', () => { if (!dead && me === peer && (host || !linked)) retry(); }); // only from the server: open links live on
+    me.on('disconnected', () => { note('server gone'); if (!dead && me === peer && (host || !linked)) retry(); }); // only from the server: open links live on
     me.on('error', e => {
+      note(`server ${e.type} ${e.message}`);
       if (dead || me !== peer) return;
       if (e.type === 'browser-incompatible') return trouble('old');
       if (e.type === 'peer-unavailable') {
@@ -116,6 +124,7 @@ export function connect({ code, id, host, port = 0, on }) {
   addEventListener('online', nudge);
   start();
   return {
+    log: () => log,
     keep() { keep = true; }, // a game is under way, so from now on trouble only means trying again
     redial() { linked = false; if (!host && keep) redial(); },
     close() {

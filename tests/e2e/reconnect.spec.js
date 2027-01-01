@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { WAIT, invite, join, meet, press, sameBoards } from './friends.js';
+import { WAIT, invite, join, meet, press, sameBoards, started } from './friends.js';
 import { GAME, expectFresh, hook, openMenu, playMove, settled, startGame, watchErrors } from './helpers.js';
 
 const turns = async (players, from, to) => { // players: [white, black]
@@ -146,7 +146,7 @@ test('a closed tab can come back from the menu, and a second tab is a second pla
   await page.reload(); // the host may refresh while waiting, and the link still works
   await expect(page.getByText('Waiting for your friend')).toBeVisible(WAIT);
   await join(tab, link, 'Finn');
-  for (const p of [page, tab]) await back(p);
+  await started(page, tab);
   await turns([page, tab], 0, 3);
   await page.close();
   const third = await context.newPage();

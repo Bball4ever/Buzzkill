@@ -28,13 +28,20 @@ export async function join(page, link, name = 'Finn') {
   await page.getByLabel('Your name').fill(name);
   await press(page, 'Join');
 }
+export async function started(...pages) { // and when it doesn't start, say what everyone was looking at
+  const t0 = Date.now();
+  await Promise.all(pages.map(p => p.locator('.hud').waitFor(WAIT).catch(() => {})));
+  const seen = await Promise.all(pages.map(async p => (await p.locator('.hud').isVisible() ? 'in the game' : await p.locator('.page').innerText())));
+  expect(seen, `after ${Date.now() - t0} ms, with ${JSON.stringify(await Promise.all(pages.map(p => hook(p, 'line'))))}`).toEqual(pages.map(() => 'in the game'));
+  for (const p of pages) await settled(p);
+}
 export async function meet(browser, page, names = {}) {
   const friend = await person(browser, page), outside = [];
   for (const p of [page, friend]) for (const e of ['request', 'websocket']) p.on(e, r => { if (!/^(data|blob):/.test(r.url()) && !['localhost', '127.0.0.1'].includes(new URL(r.url()).hostname)) outside.push(r.url()); });
   const link = await invite(page, { name: names.host, more: names.more });
   await expect(page.getByText('Waiting for your friend')).toBeVisible(WAIT);
   await join(friend, link, names.friend);
-  for (const p of [page, friend]) { await expect(p.locator('.hud')).toBeVisible(WAIT); await settled(p); }
+  await started(page, friend);
   return { friend, link, outside };
 }
 export const sameBoards = async (a, b, moves, end = '') => {

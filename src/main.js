@@ -36,6 +36,7 @@ if (new URLSearchParams(location.search).has('test')) {
     bot: () => { const p = Object.values(game.players ?? {}).find(x => x.kind === 'bot'); return p ? { lastMs: p.lastMs, thinkMs: p.bot.thinkMs } : null; },
     speak: text => { game.speak(['w', 'b'].find(c => game.players[c].kind === 'bot'), text); return true; },
     sounds: soundsPlayed,
+    line: () => app.online.line?.log() ?? null,
     cut(ms) { // the line drops, and nobody gets through for a while
       const { session } = app.online;
       session.banned = true;
