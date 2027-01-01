@@ -28,7 +28,7 @@ const TROUBLE = {
 
 // For tests, on this computer only: ?net=9100 picks a local matchmaking server, ?claim=ms shortens the wait for a claim.
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
-const param = name => (local ? Number(new URLSearchParams(location.search).get(name)) || 0 : 0);
+export const param = name => (local ? Number(new URLSearchParams(location.search).get(name)) || 0 : 0);
 
 export class Online {
   constructor(app) {
@@ -65,32 +65,38 @@ export class Online {
   }
 
   // --- the one who invites ---
-  showSetup() {
+  get inGame() { return !!this.session?.round && !this.session.result; }
+  get hostColor() { return (this.white === 'random' ? Math.random() < 0.5 : this.white === 'me') ? 'w' : 'b'; }
+  start() { // people played before don't need a link
+    const { friends } = this.app;
+    if (friends.book.length) friends.show();
+    else this.showSetup();
+  }
+  showSetup(friend = null) { // friend: someone from the list, called without a link
     const { app } = this;
     app.show(
-      el('h1', {}, 'Play a Friend'),
-      el('p', {}, 'Pick the game, then send your friend a link.'),
+      el('h1', {}, friend ? `Play ${friend.name}` : 'Play a Friend'),
+      el('p', {}, friend ? 'Pick the game, then challenge them. They need to have the game open.' : 'Pick the game, then send your friend a link. Next time you can challenge them without one.'),
       this.nameBox(),
       app.bugSwitches(),
       pick('Who plays White? White goes first.', 'white', [['random', 'Random'], ['me', 'You'], ['friend', 'Friend']], this.white, v => { this.white = v; }),
       app.timePicker(),
-      el('div', { class: 'choices' }, button('Back', () => app.showMenu()), button('Make a link', () => this.invite(), { class: 'main' })));
+      el('div', { class: 'choices' }, button('Back', () => (app.friends.book.length ? app.friends.show() : app.showMenu())), friend ? button('Challenge', () => app.friends.challenge(friend), { class: 'main' }) : button('Make a link', () => this.invite(), { class: 'main' })));
   }
   invite() {
-    const white = this.white === 'random' ? (Math.random() < 0.5 ? 'me' : 'friend') : this.white;
-    this.waitForFriend({ code: randomCode(), key: randomCode(), setup: { expansions: this.app.expansions, hostColor: white === 'me' ? 'w' : 'b', time: this.app.setup.time } });
+    this.waitForFriend({ code: randomCode(), key: randomCode(), setup: { expansions: this.app.expansions, hostColor: this.hostColor, time: this.app.setup.time } });
   }
-  waitForFriend({ code, key, setup }) {
+  waitForFriend({ code, key, setup, title = 'Send this link', ready = () => {} }) {
     const state = el('p', { role: 'status' }, 'Getting your link ready...'), note = el('p', { role: 'alert', class: 'note' });
     this.app.show(
-      el('h1', {}, 'Send this link'),
+      el('h1', {}, title),
       linkBox(linkTo(`play=${code}`)),
       state, note,
       el('div', { class: 'choices' }, button('Cancel', () => this.app.showMenu())));
     history.replaceState(null, '', `#play=${code}`); // so a refresh comes back here
     this.open({
       host: true, code, key, setup,
-      ready: () => { state.textContent = 'Waiting for your friend. Keep this page open.'; note.replaceChildren(); },
+      ready: () => { state.textContent = 'Waiting for your friend. Keep this page open.'; note.replaceChildren(); ready(); },
       trouble: kind => { if (kind !== 'gone') note.replaceChildren(el('strong', {}, TROUBLE[kind][0]), ` ${TROUBLE[kind][1]}`); },
     });
   }
@@ -118,6 +124,10 @@ export class Online {
     app.show(el('h1', {}, 'Join the game'), el('p', {}, 'A friend wants to play you at Buzzkill.'), this.nameBox(),
       el('div', { class: 'choices' }, button('Main menu', () => app.showMenu()), button('Join', () => this.join(code), { class: 'main' })));
   }
+  accept(code) { // a friend's challenge, and we said yes
+    history.replaceState(null, '', `#play=${code}`);
+    this.join(code);
+  }
   join(code) {
     this.app.show(el('h1', {}, 'Connecting...'), el('p', { role: 'status' }, "Finding your friend's table."), el('div', { class: 'choices' }, button('Cancel', () => this.app.showMenu())));
     // The same key every time, so a second try isn't taken for a third person. Unless another tab here is that friend.
@@ -140,13 +150,13 @@ export class Online {
   // --- both ---
   async open({ host, code, key, setup, saved, ready, trouble }) {
     this.hangUp();
-    const { visit } = this, letGo = await lock(code, host, 1000);
+    const { visit } = this, [letGo, card] = await Promise.all([lock(code, host, 1000), this.app.friends.card()]);
     if (visit !== this.visit) return letGo?.();
     this.letGo = letGo;
     this.seat = { code, host };
     const live = f => (...args) => { if (visit === this.visit) f(...args); };
     const session = this.session = new Session({
-      host, setup, saved, key: letGo ? key : randomCode(), name: this.name,
+      host, setup, saved, card, key: letGo ? key : randomCode(), name: this.name,
       on: {
         start: live(game => this.play(game)),
         full: live(() => this.fail('full')),
@@ -157,6 +167,7 @@ export class Online {
         back: live(() => { this.app.game.holdClock(false); this.calm(); this.showRematch(); }),
         offer: live(open => this.showOffer(open)),
         declined: live(() => this.app.game.say(`${this.friend} turned down the draw.`)),
+        friend: live(f => this.app.friends.remember(f)),
         rematch: live(() => this.showRematch()),
         left: live(() => { this.calm(); this.showRematch(); }),
         chat: live(id => { if (this.chat.muted) return; this.chat.add(this.friend, id); this.app.game.speak(this.mine === 'w' ? 'b' : 'w', chatBubble(id)); }),

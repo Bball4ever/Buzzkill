@@ -16,9 +16,10 @@ const FINAL = ['agreed', 'left', 'lost', 'broken', 'time'];
 export class Session {
   // on: { start(game), full(), version(), lost(why), away(), back(), save(),
   //       offer(open), declined(), rematch(), left(), chat(id) }. All optional but start.
+  // card: { room, pub }, how the friend can call us next time. They hear it at the start of a game.
   // saved: what snapshot() gave, to pick up an old game. Then call resume() once `on` is ready for it.
-  constructor({ host, name, key, setup = null, on, saved = null }) {
-    Object.assign(this, { host, name, key, setup, on });
+  constructor({ host, name, key, setup = null, on, saved = null, card = null }) {
+    Object.assign(this, { host, name, key, setup, on, card });
     this.doors = new Set(); // links that haven't said a proper hello yet
     this.link = null;
     this.friend = null; // { name, key }
@@ -118,7 +119,9 @@ export class Session {
     if (this.over) this.tellOver();
     else this.setUpAgain();
   }
-  sendSetup(resume) { this.send('setup', { expansions: this.expansions, hostColor: this.hostColor, round: this.round, resume, time: this.time }); }
+  sendSetup(resume) { this.send('setup', { expansions: this.expansions, hostColor: this.hostColor, round: this.round, resume, time: this.time }); this.sendCard(); }
+  sendCard() { if (this.card) this.send('friend', this.card); }
+  onFriend({ room, pub }) { if (pub !== this.card?.pub) this.on.friend?.({ room, pub, name: this.friend.name }); }
   begin({ expansions, hostColor, round, time = 'none' }) {
     if (round > 1) this.score = this.total;
     this.newGame();
@@ -142,7 +145,7 @@ export class Session {
     if (m.type === 'full' && !this.host && !link.ready) { this.close(); return this.on.full?.(); }
     if (link !== this.link) return this.atDoor(link, m);
     this.heard = now;
-    const handler = { hello: 'onHello', setup: 'onSetup', move: 'onMove', resign: 'onResign', sync: 'onSync', drawOffer: 'onDrawOffer', drawAnswer: 'onDrawAnswer', rematch: 'onRematch', over: 'onOver', chat: 'onChat', ping: 'save' }[m.type];
+    const handler = { hello: 'onHello', setup: 'onSetup', move: 'onMove', resign: 'onResign', sync: 'onSync', drawOffer: 'onDrawOffer', drawAnswer: 'onDrawAnswer', rematch: 'onRematch', over: 'onOver', chat: 'onChat', friend: 'onFriend', ping: 'save' }[m.type];
     if (handler) this[handler](m, link);
     else this.strike(link); // full comes too late now
   }
@@ -159,6 +162,7 @@ export class Session {
     if (m.round === this.round) { if (!m.resume) return this.strike(); }
     else if (!this.round || (m.round === this.round + 1 && this.wish && this.result && m.hostColor !== this.hostColor && m.expansions === this.expansions && m.time === this.time)) this.begin(m);
     else return this.strike();
+    this.sendCard();
     if (m.resume) this.startResume();
   }
 
