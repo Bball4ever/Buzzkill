@@ -9,6 +9,7 @@ A 3D browser version of the board game Hive. Surround the other player's queen b
 ## Done so far
 
 - Step 1: Vite project, CI, Pages deploy, both rules engines, move text, and `match.js`.
+- Step 2: the 3D table, eight bugs, camera, move paths, and Same Screen play by tapping.
 
 ## 1. Decisions already made
 
@@ -119,7 +120,7 @@ src/
 
 **If unsure:** the reference wins every disagreement. If the 5x speed goal isn't reached after one honest optimization pass, record the real number and move on.
 
-### Step 2: The 3D table
+### Step 2: The 3D table (done)
 **This step adds** a board you can see and play on, two people sharing one screen.
 
 - Wooden table, soft shadows, warm light. Rounded hex tiles in cream (White) and charcoal (Black), so sides are clear without relying on color.
