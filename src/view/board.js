@@ -24,15 +24,15 @@ export function createBoard(stage) {
     m.alpha = VIEW.mark.alpha;
     return m;
   };
-  const markBase = { walk: walkMark(scene), throw: throwMark(scene), ring: ringMark(scene) };
-  for (const kind of ['walk', 'throw', 'ring']) {
+  const markBase = { walk: walkMark(scene), throw: throwMark(scene), ring: ringMark(scene), cursor: ringMark(scene) };
+  for (const kind of Object.keys(markBase)) {
     markBase[kind].material = markSkin(kind);
     markBase[kind].setEnabled(false);
   }
   const models = new Map(); // 'wQ' -> hidden original
   const pieces = new Map(); // id -> { mesh, q, r, level }
   const heights = new Map();
-  let marks = [], run = null, lifted = null, ghost = null, reduced = false;
+  let cursor = null, marks = [], run = null, lifted = null, ghost = null, reduced = false;
 
   function model(id) {
     const kind = id.slice(0, 2);
@@ -161,6 +161,21 @@ export function createBoard(stage) {
       });
       stage.draw();
     },
+    // Where the arrow keys are: a white ring, apart from the marks. null takes it away.
+    setCursor(cell) {
+      cursor?.mesh.dispose();
+      cursor = null;
+      if (cell) {
+        const [q, r] = cell.split(',').map(Number), w = hexToWorld(q, r), h = heights.get(cell) || 0, mesh = markBase.cursor.clone('cursor');
+        mesh.setEnabled(true);
+        mesh.isPickable = false;
+        mesh.position.set(w.x, h * H + (h ? 0.34 : VIEW.mark.lift * 2), w.z);
+        cursor = { cell, mesh };
+      }
+      stage.draw();
+    },
+    cursorShown: () => cursor?.cell ?? null,
+    prepare() { for (const c of 'wb') for (const t of Object.keys(VIEW.bugs)) model(c + t); }, // so no bug is slow to appear
     // What is really on the table, read back from the meshes.
     marksShown: () => marks.filter(m => m.isEnabled() && m.isVisible).map(m => { const { q, r } = worldToHex(m.position.x, m.position.z); return { cell: cellKey(q, r), kind: m.name }; }),
     piecesShown: () => [...pieces.keys()].filter(id => id !== ghost?.id).sort(),
@@ -188,6 +203,7 @@ export function createBoard(stage) {
       const p = Vector3.Project(new Vector3(w.x, (heights.get(cell) || 0) * H, w.z), Matrix.Identity(), scene.getTransformMatrix(), scene.activeCamera.viewport.toGlobal(box.width, box.height));
       return { x: box.left + p.x, y: box.top + p.y };
     },
+    cornersOf(q, r, pad) { const w = hexToWorld(q, r); return [[pad, 0], [-pad, 0], [0, pad], [0, -pad]].map(([dx, dz]) => ({ x: w.x + dx, z: w.z + dz, y: H })); },
     // Corners the camera should keep in view, stack heights included.
     corners(pad) {
       const out = [];

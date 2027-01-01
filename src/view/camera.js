@@ -54,11 +54,16 @@ export function createCamera(stage) {
   };
   function goTo(goal, instant) {
     if (instant || reduced) { ease = null; return apply(goal.x, goal.z, goal.radius); }
-    ease = { from: { x: cam.target.x, z: cam.target.z, radius: cam.radius }, goal, start: performance.now() };
+    begin(goal, CAMERA.easeMs);
+  }
+  function begin(goal, ms) {
+    const from = { x: cam.target.x, z: cam.target.z, radius: cam.radius, alpha: cam.alpha };
+    ease = { from, goal: { alpha: cam.alpha, ...goal }, ms, start: performance.now() };
   }
   stage.onTick(now => {
     if (!ease) return;
-    const t = Math.min(1, (now - ease.start) / CAMERA.easeMs), k = smooth(t), { from, goal } = ease;
+    const t = Math.min(1, (now - ease.start) / ease.ms), k = smooth(t), { from, goal } = ease;
+    cam.alpha = from.alpha + (goal.alpha - from.alpha) * k;
     apply(from.x + (goal.x - from.x) * k, from.z + (goal.z - from.z) * k, from.radius + (goal.radius - from.radius) * k);
     if (t === 1) ease = null;
   });
@@ -82,6 +87,21 @@ export function createCamera(stage) {
       apply(cam.target.x, cam.target.z, clamp(cam.radius * factor, CAMERA.radius));
     },
     frame(points, insets, { instant = false } = {}) { goTo(fit(points, insets), instant); },
+    // Swing round to look at these points.
+    swing(points, insets, { turn, ms }) {
+      const { alpha } = cam;
+      cam.alpha = alpha + turn; // measure as if already there
+      const goal = { ...fit(points, insets), alpha: cam.alpha };
+      cam.alpha = alpha;
+      begin(goal, ms);
+    },
+    finish() { // be there now
+      if (!ease) return;
+      const { goal } = ease;
+      ease = null;
+      cam.alpha = goal.alpha;
+      apply(goal.x, goal.z, goal.radius);
+    },
     // Ease outward when any point is hidden; never zoom in, never while a finger is down.
     frameIfNeeded(points, insets) {
       if (held) return;

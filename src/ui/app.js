@@ -3,11 +3,13 @@ import { BOTS, BUG_NAMES } from '../config.js';
 import { botPlayer } from '../players/bot.js';
 import { localPlayer } from '../players/local.js';
 import { attachInput } from '../view/input.js';
+import { watchSpeed } from '../view/fps.js';
 import { ask } from './dialog.js';
 import { el } from './dom.js';
 import { GameScreen } from './gameScreen.js';
 import { bugIcon } from './icons.js';
 import { Online } from './online.js';
+import { attachKeys } from './keys.js';
 import { LINES } from '../bots/lines.js';
 import { portrait } from './portraits.js';
 import { addResult, recordText } from './record.js';
@@ -19,7 +21,7 @@ export const pick = (label, name, options, value, change) => el('fieldset', {}, 
 
 export class App {
   constructor({ root, stage, camera, board, settings }) {
-    Object.assign(this, { board, camera, settings });
+    Object.assign(this, { stage, board, camera, settings });
     this.setup = { bugs: { M: true, L: true, P: true }, white: 'random', bot: BOTS[0].id }; // remembered while the page is open
     this.page = el('main', { class: 'page' });
     root.append(this.page);
@@ -30,9 +32,21 @@ export class App {
     });
     this.online = new Online(this);
     attachInput(stage.engine.getRenderingCanvas(), camera, (x, y, pointer) => this.game.tapAt(x, y, pointer));
-    const motion = () => { const on = settings.get('reducedMotion'); board.setReducedMotion(on); camera.setReducedMotion(on); };
-    settings.onChange(key => { motion(); if (key === 'confirm') this.game.clearSelection(); });
-    motion();
+    attachKeys(this);
+    const apply = () => { stage.setLow(settings.get('graphics') === 'low'); const on = settings.get('reducedMotion'); board.setReducedMotion(on); camera.setReducedMotion(on); };
+    settings.onChange(key => { apply(); if (key === 'confirm') this.game.clearSelection(); });
+    apply();
+  }
+  watchSpeed() {
+    const { settings } = this, tick = watchSpeed(() => this.tooSlow());
+    this.stage.watch((now, drawn) => tick(now, drawn && !!this.game.match && settings.get('graphics') === 'high' && !settings.get('autoLow')));
+  }
+  tooSlow() { // once ever; after that it is the player's own choice
+    const { settings } = this;
+    if (settings.get('autoLow') || settings.get('graphics') === 'low') return;
+    settings.set('autoLow', true);
+    settings.set('graphics', 'low');
+    this.game.say('The game was running slowly, so graphics are now on Low. You can change it back in Settings.');
   }
   show(...kids) {
     this.page.replaceChildren(el('div', { class: 'panel' }, ...kids));

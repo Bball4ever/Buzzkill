@@ -43,8 +43,9 @@ function woodTexture(scene) {
 }
 
 export function createStage(canvas) {
-  const engine = new Engine(canvas, true, { stencil: false, preserveDrawingBuffer: false, powerPreference: 'default' }, false);
-  engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, VIEW.maxPixelRatio));
+  let engine;
+  try { engine = new Engine(canvas, true, { stencil: false, preserveDrawingBuffer: false, powerPreference: 'default' }, false); }
+  catch (e) { throw Object.assign(new Error(`no 3D: ${e.message ?? e}`), { name: 'NoGraphics' }); }
   const scene = new Scene(engine);
   scene.clearColor = Color4.FromColor3(Color3.FromHexString(VIEW.colors.background), 1);
   scene.skipPointerMovePicking = true;
@@ -76,11 +77,19 @@ export function createStage(canvas) {
   table.isPickable = false;
 
   const tickers = new Set();
-  let dirty = 4;
+  let dirty = 4, low = false, onFrame = null;
+  const sharpen = () => engine.setHardwareScalingLevel(1 / (Math.min(window.devicePixelRatio || 1, VIEW.maxPixelRatio) * (low ? VIEW.lowScale : 1)));
   const stage = {
     engine, scene, shadows, sun, table,
     draw() { dirty = Math.max(dirty, 1); },
     onTick(f) { tickers.add(f); return () => tickers.delete(f); },
+    setLow(on) { // plainer graphics for slow devices
+      low = on;
+      sun.shadowEnabled = !on;
+      sharpen();
+      stage.draw();
+    },
+    watch(f) { onFrame = f; }, // told after every tick: the time, and whether a frame was drawn
     follow(x, z) { // the group can wander, so the table and sun go with it
       sun.position.set(x - 22, 44, z + 13);
       // whole planks at a time, so the wood never slides under the bugs
@@ -96,16 +105,20 @@ export function createStage(canvas) {
     },
   };
   stage.follow(0, 0);
-  const resize = () => { engine.resize(); stage.draw(); };
+  sharpen();
+  const resize = () => { sharpen(); engine.resize(); stage.draw(); };
   window.addEventListener('resize', resize);
   document.addEventListener('visibilitychange', stage.draw);
   engine.onContextRestoredObservable.add(stage.draw);
   engine.runRenderLoop(() => {
     const now = performance.now();
     for (const f of [...tickers]) f(now);
-    if (!dirty || !scene.activeCamera) return;
-    scene.render();
-    if (scene.isReady()) dirty--; // shaders may still be compiling
+    const drawn = dirty > 0 && !!scene.activeCamera;
+    if (drawn) {
+      scene.render();
+      if (scene.isReady()) dirty--; // shaders may still be compiling
+    }
+    onFrame?.(now, drawn);
   });
   return stage;
 }

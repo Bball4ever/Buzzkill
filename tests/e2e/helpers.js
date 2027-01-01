@@ -16,6 +16,7 @@ export const isPhone = page => page.viewportSize().width < 600;
 export async function openMenu(page) {
   await page.goto('./?test');
   await page.waitForFunction(() => window.buzzkill);
+  await expect(page.locator('#loading')).toHaveCount(0);
 }
 export async function startGame(page) { // from the main menu
   await page.getByRole('button', { name: 'Same Screen' }).click();
@@ -47,6 +48,9 @@ export async function expectFresh(page) {
   await expectClean(page);
   expect(await hook(page, 'pieces')).toEqual([]);
   expect(await hook(page, 'ghost')).toBe(null);
+  expect(await hook(page, 'cursor')).toBe(null);
+  expect(await hook(page, 'party')).toBe(false);
+  await expect(page.locator('.confetti')).toBeHidden();
   expect(await hook(page, 'text')).toBe('1|MLP||');
   for (const s of ['.toast', '.speech', '.stack', '.confirm', '.winner', 'dialog']) await expect(page.locator(s)).toBeHidden();
   await expect(page.getByText('Turn 1', { exact: true })).toBeVisible();
