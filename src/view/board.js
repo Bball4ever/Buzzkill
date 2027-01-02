@@ -5,7 +5,7 @@ import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { MOTION, VIEW } from '../config.js';
 import { pieceMesh } from './bugs.js';
 import { cellKey, hexToWorld, worldToHex } from './hex.js';
-import { ringMark, throwMark, walkMark } from './tiles.js';
+import { circleMark, dotMark, ringMark, throwMark, walkMark } from './tiles.js';
 
 const H = VIEW.tile.height;
 const smooth = t => t * t * (3 - 2 * t);
@@ -24,7 +24,7 @@ export function createBoard(stage) {
     m.alpha = kind === 'last' || kind === 'trail' ? VIEW.mark.soft : VIEW.mark.alpha;
     return m;
   };
-  const markBase = { walk: walkMark(scene), throw: throwMark(scene), ring: ringMark(scene), cursor: ringMark(scene), last: ringMark(scene), trail: walkMark(scene) };
+  const markBase = { walk: walkMark(scene), throw: throwMark(scene), ring: ringMark(scene), cursor: ringMark(scene), last: circleMark(scene), trail: dotMark(scene) };
   for (const kind of Object.keys(markBase)) {
     markBase[kind].material = markSkin(kind);
     markBase[kind].setEnabled(false);
@@ -168,7 +168,7 @@ export function createBoard(stage) {
       });
       stage.draw();
     },
-    // Where the last move went from and to, softly. null takes it away.
+    // Where the last move went from (a dot) and to (a circle). Round, so they never look like a space to move to. null takes it away.
     setLast(move) {
       for (const m of last) m.dispose();
       last = [['trail', move?.from], ['last', move?.to]].filter(([, cell]) => cell).map(([kind, cell]) => {
