@@ -9,6 +9,7 @@ import { ask } from './dialog.js';
 import { el } from './dom.js';
 import { Friends } from './friends.js';
 import { GameScreen } from './gameScreen.js';
+import { Library } from './library.js';
 import { howToPlay } from './howTo.js';
 import { bugIcon } from './icons.js';
 import { Online, param } from './online.js';
@@ -32,8 +33,9 @@ export class App {
     this.game = new GameScreen({
       root, stage, camera, board, settings,
       hooks: { again: () => this.begin(), menu: () => this.showMenu(), settings: () => this.showSettings(), how: () => this.showRules(),
-        ended: (end, players) => this.keepScore(end, players) },
+        ended: (end, players) => this.keepScore(end, players), keep: g => this.library.keep(g), library: () => this.library.show() },
     });
+    this.library = new Library(this);
     this.online = new Online(this);
     this.daily = new Daily(this);
     this.friends = new Friends(this, param('net'));
@@ -62,7 +64,7 @@ export class App {
     this.game.stop();
     this.online.leave();
     const choices = el('div', { class: 'choices tall' }, button('Play a Bot', () => this.showBots(), { class: 'main' }), button('Play a Friend', () => this.online.start()), this.daily.menuButton(), button('Same Screen', () => this.showSetup('same')),
-      el('div', { class: 'pair' }, button('How to Play', () => this.showHowTo()), button('Tutorial', () => startTutorial(this))), button('Settings', () => this.showSettings()));
+      el('div', { class: 'pair' }, button('How to Play', () => this.showHowTo()), button('Tutorial', () => startTutorial(this))), el('div', { class: 'pair' }, button('Game Library', () => this.library.show()), button('Settings', () => this.showSettings())));
     this.show(
       el('h1', {}, 'Buzzkill'),
       el('p', {}, "Trap the other queen before they trap yours."),
@@ -117,6 +119,7 @@ export class App {
     this.page.hidden = true;
     this.game.start({
       expansions,
+      record: { kind: this.mode },
       time: setup.time,
       bottom: this.mode === 'bot' ? mine : 'w',
       names: mine === 'w' ? { w: one, b: two } : { w: two, b: one },

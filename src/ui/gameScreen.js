@@ -33,6 +33,12 @@ export class GameScreen {
       button('Cancel', () => this.clearSelection()),
       button('Confirm', () => this.confirm(), { class: 'main' }));
     this.tip = el('div', { class: 'tip', role: 'status', hidden: true });
+    this.replayNote = el('p', { class: 'replay-note', role: 'status' });
+    this.playButton = button('Play', () => this.autoPlay(!this.review.playing), { class: 'main' });
+    const go = (label, sign, to) => button(sign, () => { this.autoPlay(false); this.showMove(to()); }, { 'aria-label': label });
+    this.replayBar = el('div', { class: 'replay', role: 'group', 'aria-label': 'Replay', hidden: true },
+      el('div', { class: 'replay-top' }, this.replayNote, button('Done', () => this.leaveReview())),
+      el('div', { class: 'replay-moves' }, go('First move', '«', () => 0), go('Back one move', '‹', () => this.review.at - 1), this.playButton, go('Next move', '›', () => this.review.at + 1), go('Last move', '»', () => this.review.texts.length)));
     this.winner = el('div', { class: 'winner', hidden: true });
     this.topTray = el('div', { class: 'side' });
     this.bottomTray = el('div', { class: 'side' });
@@ -42,7 +48,7 @@ export class GameScreen {
         button('Re-center', () => this.recenter()),
         button('Menu', () => this.openMenu())),
       this.topTray);
-    this.bottom = el('div', { class: 'bottom' }, this.bottomTray, this.winner);
+    this.bottom = el('div', { class: 'bottom' }, this.replayBar, this.bottomTray, this.winner);
     this.mid = el('div', { class: 'mid' }, this.notice, this.speech, this.toast, this.stack, this.tip, this.confirmBar);
     this.root = el('div', { class: 'hud', hidden: true }, this.top, this.mid, this.bottom);
     this.confetti = createConfetti();
@@ -53,10 +59,12 @@ export class GameScreen {
   // time: an id from TIMES, clock: what was left on it if this game is being picked up again,
   // online: extras for playing a friend. { winner(end): nodes for the winner screen, menu(): more buttons for the menu,
   //   chose(value), leaving: what to ask before walking out, keeps: the game is saved, so walking out is fine }
+  // record: { id, kind } to keep the game in the library when it ends, null not to
+  // past: this is a game from the library, shown move by move
   // lesson: for the tutorial. { title, tapped(id): a bug was tapped, ended(), winner() and buttons(): for the winner screen }
-  start({ expansions = 'MLP', players, names, bottom = 'w', match = new Match(expansions), online = null, lesson = null, time = 'none', clock = null }) {
+  start({ expansions = 'MLP', players, names, bottom = 'w', match = new Match(expansions), online = null, lesson = null, time = 'none', clock = null, record = null, past = false }) {
     this.stop();
-    Object.assign(this, { players, names, match, online, lesson });
+    Object.assign(this, { players, names, match, online, lesson, past, record: record && { id: crypto.randomUUID(), ...record } });
     const limit = TIMES.find(t => t.id === time);
     this.clock = limit?.minutes ? new Clock(limit, clock) : null;
     if (this.clock) this.ticker = setInterval(() => this.tick(), CLOCK.tickMs);
@@ -87,6 +95,7 @@ export class GameScreen {
     this.next();
   }
   stop() { // leave nothing behind
+    this.endReview(true);
     this.endParty();
     this.board.setCursor(null);
     this.token++;
@@ -95,7 +104,7 @@ export class GameScreen {
     clearTimeout(this.toastTimer);
     this.hush();
     if (this.players) for (const p of new Set(Object.values(this.players))) p.stop();
-    this.players = this.match = this.lesson = this.online = null;
+    this.players = this.match = this.lesson = this.online = this.record = null;
     clearInterval(this.ticker);
     this.clock = null;
     this.busy = this.frozen = this.away = false;
@@ -109,7 +118,7 @@ export class GameScreen {
     this.board.sync([]);
     this.root.hidden = true;
   }
-  get myTurn() { return !!this.match && !this.busy && !this.frozen && !this.match.result() && this.players[this.match.turn].kind === 'local'; }
+  get myTurn() { return !!this.match && !this.review && !this.busy && !this.frozen && !this.match.result() && this.players[this.match.turn].kind === 'local'; }
 
   // --- choosing ---
   clearSelection() {
@@ -151,6 +160,7 @@ export class GameScreen {
   }
   tapCell(cell, pointer) {
     if (!this.match || this.busy) return;
+    if (this.review) return this.lookAt(cell);
     const move = this.targets.get(cell);
     if (move && this.myTurn) return this.settings.get('confirm') ?? (pointer === 'keys' ? matchMedia('(pointer: coarse)').matches : pointer !== 'mouse') ? this.hold(move) : this.submit(this.match.turn, move); // on for touch, off for a mouse
     const stack = this.match.board().find(c => `${c.q},${c.r}` === cell)?.stack, id = stack?.at(-1);
@@ -164,11 +174,17 @@ export class GameScreen {
     if (id) this.lesson?.tapped(id);
   }
   showTip(type, stuck = null) { // how this bug moves, or why it can't. The tutorial does its own talking
-    if (this.lesson || this.match.result() || !(stuck || this.settings.get('tips'))) return;
+    if (this.lesson || (this.match.result() && !this.review) || !(stuck || this.settings.get('tips'))) return;
     this.tip.replaceChildren(el('strong', {}, `${BUG_NAMES[type]}${stuck ? " can't move" : ''}: `), stuck ? STUCK[stuck] : TIPS[type]);
     this.tip.hidden = false;
   }
-  showLast() { this.board.setLast(this.lesson ? null : this.match.lastMove()); }
+  showLast() { this.board.setLast(this.lesson ? null : this.shown.lastMove()); }
+  lookAt(cell) { // in a replay, bugs can be looked at but not moved
+    const stack = this.shown.board().find(c => `${c.q},${c.r}` === cell)?.stack;
+    this.stack.hidden = this.tip.hidden = true;
+    if (stack?.length > 1) this.showStack(stack);
+    if (stack) this.showTip(stack.at(-1)[1]);
+  }
   showStack(stack) {
     this.stack.replaceChildren(el('strong', {}, 'Top to bottom'), el('ol', {}, ...stack.toReversed().map(id => el('li', {}, `${SIDE[id[0]]} ${BUG_NAMES[id[1]]}`))));
     this.stack.hidden = false;
@@ -187,6 +203,11 @@ export class GameScreen {
   // Keys: arrows go from space to space (or bug to bug when none is picked), Enter taps, Escape lets go.
   key(key) { // true when the key was used
     if (!this.match) return false;
+    if (this.review) {
+      if (key === 'Escape') this.leaveReview();
+      else if (key === 'ArrowLeft' || key === 'ArrowRight') { this.autoPlay(false); this.showMove(this.review.at + (key === 'ArrowLeft' ? -1 : 1)); } else return false;
+      return true;
+    }
     const at = this.board.cursorShown();
     if (key === 'Escape') {
       if (this.picked) this.clearSelection();
@@ -217,7 +238,12 @@ export class GameScreen {
     if (!this.match || this.busy || color !== this.match.turn) return false;
     if (this.outOfTime(color)) { this.tick(); return false; }
     const path = this.match.path(move);
-    if (!path || !this.match.play(move)) return false;
+    if (!path) return false;
+    if (this.review) { // back to now, to see it happen
+      this.endReview();
+      this.say(`${this.names[color]} (${SIDE[color]}) moved, so you are back in the game.`);
+    }
+    if (!this.match.play(move)) return false;
     this.clock?.done(color);
     this.tell('moved', this.match.history.at(-1), typeof move === 'string' ? null : move);
     this.after(move, path);
@@ -263,6 +289,94 @@ export class GameScreen {
     if (moved && color === this.mine) sound('turn');
     if (token === this.token) this.players[color].turn(match);
   }
+  // --- looking back ---
+  get shown() { return this.review?.match ?? this.match; } // what is on the table: now, or an earlier moment
+  get canReview() { return !!this.match?.history.length && !this.busy && !this.lesson && !this.review; }
+  startReview(at = 0) { // the game itself goes on underneath: a move by the other side ends this
+    if (!this.canReview) return;
+    this.endParty();
+    this.clearSelection();
+    this.board.setCursor(null);
+    this.hush();
+    this.toast.hidden = true;
+    this.review = { texts: [...this.match.history], at: -1, match: null, run: 0, playing: false, timer: 0 };
+    this.replayBar.hidden = this.bottomTray.hidden = false;
+    this.winner.hidden = true;
+    this.autoPlay(false);
+    this.showMove(at);
+  }
+  async showMove(n) {
+    const r = this.review, to = Math.min(Math.max(n, 0), r.texts.length), next = r.match && to === r.at + 1 ? r.texts[r.at] : null, run = ++r.run;
+    if (to === r.at) return;
+    this.stack.hidden = this.tip.hidden = true;
+    if (next) {
+      this.board.sync(r.match.board()); // in case the last one is still sliding
+      const path = r.match.path(next);
+      r.match.play(next);
+      r.at = to;
+      this.noteMove();
+      this.refresh();
+      if (path) {
+        this.board.setLast(null);
+        await this.board.animate(next.slice(0, next.search(/[@:]/)), path);
+        if (this.review !== r || r.run !== run) return;
+        sound(LANDS[path.kind]);
+      }
+    } else {
+      r.match = this.match.at(to);
+      r.at = to;
+      this.noteMove();
+    }
+    this.board.sync(r.match.board());
+    this.showLast();
+    this.refresh();
+    if (r.at) this.camera.frameIfNeeded(this.corners(), this.insets());
+    if (r.playing) {
+      if (r.at === r.texts.length) this.autoPlay(false);
+      else r.timer = setTimeout(() => this.showMove(r.at + 1), UI.replayMs);
+    }
+  }
+  noteMove() {
+    const { at, texts } = this.review, side = at % 2 ? 'w' : 'b', text = texts[at - 1], bug = text && BUG_NAMES[text[1]];
+    const what = !at ? 'The start' : text === 'pass' ? `${SIDE[side]} had to pass` : text.includes('@') ? `${SIDE[side]} placed: ${bug}` : text[0] === side ? `${SIDE[side]} moved: ${bug}` : `${SIDE[side]} threw: ${SIDE[text[0]]} ${bug}`;
+    this.replayNote.replaceChildren(el('strong', {}, `Move ${at} of ${texts.length}`), ` ${what}`);
+    const [first, back, , next, last] = this.replayBar.lastChild.children;
+    first.disabled = back.disabled = !at;
+    next.disabled = last.disabled = at === texts.length;
+  }
+  autoPlay(on) {
+    const r = this.review;
+    clearTimeout(r.timer);
+    r.playing = on;
+    this.playButton.textContent = on ? 'Pause' : 'Play';
+    if (on) this.showMove(r.at === r.texts.length ? 0 : r.at + 1);
+  }
+  leaveReview() {
+    if (this.past) this.hooks.library();
+    else this.endReview();
+  }
+  endReview(closing = false) { // the table as it is now
+    if (!this.review) return;
+    clearTimeout(this.review.timer);
+    this.review = null;
+    this.replayBar.hidden = true;
+    if (closing) return;
+    this.clearSelection();
+    this.board.sync(this.match.board());
+    this.showLast();
+    if (this.match.result()) {
+      this.winner.hidden = false;
+      this.bottomTray.hidden = true;
+      this.ringQueens();
+    }
+    this.refresh();
+    this.camera.frameIfNeeded(this.corners(), this.insets());
+  }
+  ringQueens() {
+    const queens = this.match.board().filter(c => c.stack.some(id => id[1] === 'Q' && this.match.queenSides(id[0]) === 6));
+    this.board.mark(queens.map(c => ({ cell: `${c.q},${c.r}`, kind: 'ring' })));
+    return queens;
+  }
   // --- time ---
   outOfTime(color) { // a friend's last move may still be on its way, so they get a little longer here
     const p = this.players[color];
@@ -290,6 +404,7 @@ export class GameScreen {
   }
 
   finish(fresh = true, party = false) { // fresh: it ended just now. party: with a bug landing
+    this.endReview();
     this.endParty(); // an online ending can be overruled while the last one is still being celebrated
     this.clearSelection();
     this.board.setCursor(null);
@@ -298,6 +413,7 @@ export class GameScreen {
     const end = this.match.result(), { winner, reason } = end;
     this.tell('ended', end);
     this.hooks.ended?.(end, this.players);
+    if (this.record && this.match.ply) this.hooks.keep?.({ ...this.record, names: this.names, mine: this.mine, text: this.match.toText(), end });
     this.lesson?.ended();
     this.hush();
     const talker = Object.values(this.players).find(p => p.lastWord), word = talker?.lastWord(end);
@@ -318,12 +434,11 @@ export class GameScreen {
       el('p', {}, why),
       word && el('div', { class: 'last-word' }, portrait(talker.bot.id), el('p', {}, word)),
       ...((this.online ?? this.lesson)?.winner(end) ?? []),
-      el('div', { class: 'choices' }, ...(this.lesson?.buttons() ?? [!this.online && button('Play again', () => this.hooks.again(), { class: 'main' }), button('Main menu', () => this.hooks.menu())]))].filter(Boolean));
+      el('div', { class: 'choices' }, ...(this.lesson?.buttons() ?? [this.match.ply > 0 && button('Watch replay', () => this.startReview()), !this.online && button('Play again', () => this.hooks.again(), { class: 'main' }), button('Main menu', () => this.hooks.menu())]))].filter(Boolean));
     this.winner.hidden = false;
     this.bottomTray.hidden = true;
     this.refresh();
-    const queens = this.match.board().filter(c => c.stack.some(id => id[1] === 'Q' && this.match.queenSides(id[0]) === 6));
-    this.board.mark(queens.map(c => ({ cell: `${c.q},${c.r}`, kind: 'ring' })));
+    const queens = this.ringQueens();
     const won = winner && (this.mine ?? winner) === winner;
     const tune = winner ? (won ? 'win' : 'lose') : null;
     if (fresh && tune && tune !== this.tune) sound(tune);
@@ -369,9 +484,10 @@ export class GameScreen {
   }
   async openMenu() {
     const over = !!this.match.result(), token = this.token, color = this.mine ?? this.match.turn; // whoever opened it
-    const choice = await ask({ title: 'Menu', buttons: [{ label: 'Keep playing', value: null, main: true }, this.canTakeBack && { label: 'Take back my move', value: 'back' }, ...(this.online?.menu() ?? []), !over && !this.lesson && { label: 'Resign', value: 'resign' }, { label: 'How to Play', value: 'how' }, { label: 'Settings', value: 'settings' }, { label: this.lesson ? 'Leave tutorial' : this.online?.keeps ? 'Main menu' : 'Leave game', value: 'leave' }].filter(Boolean) });
+    const choice = await ask({ title: 'Menu', buttons: [{ label: 'Keep playing', value: null, main: true }, this.canTakeBack && { label: 'Take back my move', value: 'back' }, this.canReview && { label: over ? 'Watch replay' : 'Look back', value: 'review' }, ...(this.online?.menu() ?? []), !over && !this.lesson && { label: 'Resign', value: 'resign' }, { label: 'How to Play', value: 'how' }, { label: 'Settings', value: 'settings' }, { label: this.lesson ? 'Leave tutorial' : this.online?.keeps || this.past ? 'Main menu' : 'Leave game', value: 'leave' }].filter(Boolean) });
     if (choice === 'settings') return this.hooks.settings();
     if (choice === 'back') return token === this.token ? this.takeBack() : undefined;
+    if (choice === 'review') return this.match ? this.startReview(over ? 0 : this.match.ply) : undefined;
     if (choice === 'how') return this.hooks.how();
     if (choice === 'leave') {
       if (over || this.lesson || this.online?.keeps || await ask({ title: 'Leave this game?', text: this.online?.leaving ?? 'It will not be saved.', buttons: [{ label: 'Stay', value: null }, { label: 'Leave', value: true, main: true }] })) {
@@ -390,6 +506,7 @@ export class GameScreen {
   get canTakeBack() { return this.myTurn && Object.values(this.players).some(p => p.kind === 'bot') && !!this.match.before(this.mine); }
   takeBack() { if (this.canTakeBack) this.replace(this.match.before(this.mine), 'Your last move was taken back.'); } // only against bots
   replace(match, why = 'The two boards got out of step, so the last move was taken back.') { // the same game, put back to an earlier position
+    this.endReview();
     this.endParty();
     this.board.setCursor(null);
     clearTimeout(this.passTimer);
@@ -431,11 +548,11 @@ export class GameScreen {
   }
   refresh() {
     this.showClocks();
-    const { match } = this, end = match.result(), hands = match.hands();
+    const match = this.shown, end = match.result(), hands = match.hands();
     const name = this.names[match.turn], side = SIDE[match.turn], kind = this.players[match.turn].kind;
-    this.status.textContent = this.lesson ? this.lesson.title : end ? 'Game over' : kind === 'bot' ? `${name} is thinking` : this.frozen ? 'Checking the board' : match.turn === this.mine ? `Your turn (${side})` : `${name} (${side}) to move`;
+    this.status.textContent = this.lesson ? this.lesson.title : this.review ? (this.match.result() ? 'Replay' : 'Looking back') : end ? 'Game over' : kind === 'bot' ? `${name} is thinking` : this.frozen ? 'Checking the board' : match.turn === this.mine ? `Your turn (${side})` : `${name} (${side}) to move`;
     const online = Object.values(this.players).some(p => p.kind === 'remote' || p.kind === 'mail');
-    document.title = online && !end && match.turn === this.mine ? 'Your turn - Buzzkill' : 'Buzzkill';
+    document.title = online && !this.match.result() && this.match.turn === this.mine ? 'Your turn - Buzzkill' : 'Buzzkill';
     this.turnNo.textContent = this.lesson ? 'Tutorial' : `Turn ${match.turnNumber}`;
     const ready = this.myTurn ? new Set(match.moves().filter(m => m.from === null).map(m => m.id[1])) : new Set();
     for (const c of ['w', 'b']) {
