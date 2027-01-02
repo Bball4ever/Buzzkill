@@ -26,6 +26,10 @@ Tap any bug for a one-line reminder of how it moves, or why it can't. An orange 
 
 **Keyboard:** Tab reaches your bugs and the buttons, arrow keys move between spaces, Enter picks, Escape cancels.
 
+## Replays
+
+During a game, **Menu > Look back** steps through the moves so far. When a game ends, press **Watch replay**. Finished games are kept under **Game Library** on the main menu, up to 200 of them. They live in your browser, so clearing it removes them.
+
 ## Daily games
 
 Play over days: make a move, then text your friend the link it gives you. They open it, move, and send one back. Games are kept in each browser, so clearing your browser removes them. Opening the newest link brings a game back.

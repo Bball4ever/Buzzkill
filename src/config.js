@@ -29,7 +29,8 @@ export const CAMERA = {
 export const WIN = { swingMs: 1400, turn: 0.6, view: 3.2, confetti: 110, confettiMs: 2200 }; // the winning moment
 export const INPUT = { tapSlop: 10 };
 export const MOTION = { maxMs: 800, baseMs: 260, stepMs: 110, hopHeight: 0.7, settleMs: 160 };
-export const UI = { passDelayMs: 900, toastMs: 3500, talkEvery: 3, talkMs: 4500 };
+export const LIBRARY = { keep: 200 }; // finished games remembered in this browser
+export const UI = { replayMs: 700, passDelayMs: 900, toastMs: 3500, talkEvery: 3, talkMs: 4500 };
 // Time limits. Each player gets `minutes` for the whole game, and `add` seconds back after every move.
 export const TIMES = [
   { id: 'none', name: 'No limit' },

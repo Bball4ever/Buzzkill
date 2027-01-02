@@ -168,7 +168,7 @@ export class Daily {
     };
     app.page.hidden = true;
     game.start({
-      match, bottom: mine, names: { [mine]: 'You', [theirs]: name }, players: { [mine]: localPlayer(), [theirs]: mail },
+      match, bottom: mine, record: { id: g.id, kind: 'daily' }, names: { [mine]: 'You', [theirs]: name }, players: { [mine]: localPlayer(), [theirs]: mail },
       online: {
         keeps: true,
         winner: () => (own ? [el('p', {}, `Send ${name} the last link, so they see it too.`), box()] : []),

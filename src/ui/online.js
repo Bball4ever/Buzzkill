@@ -189,7 +189,7 @@ export class Online {
     this.chat.reset(true, this.chat.muted);
     app.page.hidden = true;
     app.game.start({
-      expansions, match, time, clock, bottom: mine,
+      expansions, match, time, clock, bottom: mine, record: { id: `${this.seat.code.slice(0, 8)}.${session.round}`, kind: 'friend' },
       names: { [mine]: 'You', [theirs]: name },
       players: { [mine]: localPlayer(), [theirs]: remotePlayer(session) },
       online: {

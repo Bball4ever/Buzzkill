@@ -21,6 +21,7 @@ A 3D browser version of the board game Hive. Surround the other player's queen b
 - Step 11: daily games, sent back and forth as links.
 - Step 12: a friends list, so only the first game with someone needs a link.
 - Step 13: help while playing: tips, why a bug is stuck, the last move, and taking a move back against bots.
+- Step 14: replays, and a library of finished games.
 
 ## 1. Decisions already made
 
@@ -295,6 +296,14 @@ src/
 - Tapping one of your bugs that can't move says why. This stays on. The reason comes from `src/rules/stuck.js`.
 - The last move is marked in orange: a dot where it came from and a circle on the bug. Round, so it doesn't look like a space you can move to.
 - Against bots, the menu has Take back my move, on your turn, as often as you like. Not in games with people.
+
+### Step 14: Replays and the game library (done)
+**This step adds** looking back over a game, move by move.
+
+- One replay bar: first, back, play or pause, next, last. Arrow keys work too. It says who did what.
+- During a game: Menu, then Look back. The game and its clock go on, and a move by the other side brings you back to it.
+- After a game: Watch replay on the winner screen.
+- Finished games of every kind are kept in this browser, the latest 200, in Game Library on the main menu. A game you leave early is not kept, except with a friend, where leaving loses it.
 
 ---
 

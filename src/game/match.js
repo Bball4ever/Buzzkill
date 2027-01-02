@@ -57,8 +57,9 @@ export class Match {
   // The game as it was before this side's last move, or null when it hasn't made one.
   before(color) {
     const at = this.history.findLastIndex((t, i) => t !== 'pass' && i % 2 === (color === 'w' ? 0 : 1));
-    return at < 0 ? null : Match.fromText(gameText(this.expansions, this.history.slice(0, at)));
+    return at < 0 ? null : this.at(at);
   }
+  at(n) { return Match.fromText(gameText(this.expansions, this.history.slice(0, n))); } // as it was after n moves
   // Takes a move object or its text. Returns false, changing nothing, unless it is legal right now.
   play(move) {
     const hit = this.#find(move);
