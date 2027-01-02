@@ -65,6 +65,7 @@ function addHooks({ app, board, camera, stage }) {
     sounds: soundsPlayed,
     line: () => app.online.line?.log() ?? null,
     cursor: board.cursorShown,
+    last: board.lastShown,
     occupied: () => game.match.board().map(c => `${c.q},${c.r}`),
     party: () => game.partying,
     quality: () => ({ shadows: stage.sun.shadowEnabled, width: stage.engine.getRenderingCanvas().width }),

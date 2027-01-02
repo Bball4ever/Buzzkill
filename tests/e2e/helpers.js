@@ -49,10 +49,11 @@ export async function expectFresh(page) {
   expect(await hook(page, 'pieces')).toEqual([]);
   expect(await hook(page, 'ghost')).toBe(null);
   expect(await hook(page, 'cursor')).toBe(null);
+  expect(await hook(page, 'last')).toEqual([]);
   expect(await hook(page, 'party')).toBe(false);
   await expect(page.locator('.confetti')).toBeHidden();
   expect(await hook(page, 'text')).toBe('1|MLP||');
-  for (const s of ['.notice', '.toast', '.speech', '.stack', '.confirm', '.winner', 'dialog']) await expect(page.locator(s)).toBeHidden();
+  for (const s of ['.notice', '.toast', '.speech', '.stack', '.confirm', '.tip', '.winner', 'dialog']) await expect(page.locator(s)).toBeHidden();
   await expect(page.getByText('Turn 1', { exact: true })).toBeVisible();
   await expect(page.getByText('Queen in hand')).toHaveCount(2);
   await expect(page.locator('.count')).toHaveText([...'12233111', ...'12233111']);

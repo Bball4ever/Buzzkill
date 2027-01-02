@@ -1,6 +1,7 @@
 // One game: turn order, result and move list. The only place that applies moves to a live game.
 import { Engine, TYPES } from '../rules/engine.js';
 import { pathOf } from '../rules/paths.js';
+import { whyStuck } from '../rules/stuck.js';
 import { EXPANSIONS, gameText, moveText, parseGame, parseMove } from '../rules/notation.js';
 
 const isMove = m => !!m && typeof m === 'object' && (m.pass === true || (typeof m.id === 'string' && typeof m.to === 'string' && (m.from === null || typeof m.from === 'string')));
@@ -43,6 +44,20 @@ export class Match {
   path(move) {
     const hit = this.#find(move);
     return hit ? pathOf(this.#engine, hit.packed) : null;
+  }
+  // Why the top bug on a space ('q,r') can't move, see rules/stuck.js. Null when it can, or when it isn't its turn.
+  why(cell) {
+    if (this.#end || this.moves().some(m => m.from === cell)) return null;
+    return whyStuck(this.#engine, ...cell.split(',').map(Number));
+  }
+  lastMove() { // { id, from, to } of the last bug that moved or was placed, or null
+    const text = this.history.findLast(t => t !== 'pass');
+    return text ? parseMove(text) : null;
+  }
+  // The game as it was before this side's last move, or null when it hasn't made one.
+  before(color) {
+    const at = this.history.findLastIndex((t, i) => t !== 'pass' && i % 2 === (color === 'w' ? 0 : 1));
+    return at < 0 ? null : Match.fromText(gameText(this.expansions, this.history.slice(0, at)));
   }
   // Takes a move object or its text. Returns false, changing nothing, unless it is legal right now.
   play(move) {

@@ -20,6 +20,8 @@ Pink spaces are where a Pillbug can throw a bug.
 
 New to it? The main menu has **How to Play**, with every bug's moves in pictures, and a **Tutorial** you play through.
 
+Tap any bug for a one-line reminder of how it moves, or why it can't. Blue marks show the last move. Against a bot, **Menu > Take back my move** undoes a mistake.
+
 **View:** drag to turn it, pinch or scroll to zoom, two fingers or right drag to move it. Lost? Press **Re-center**.
 
 **Keyboard:** Tab reaches your bugs and the buttons, arrow keys move between spaces, Enter picks, Escape cancels.

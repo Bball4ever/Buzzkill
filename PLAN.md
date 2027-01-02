@@ -20,6 +20,7 @@ A 3D browser version of the board game Hive. Surround the other player's queen b
 - Step 10: time limits with clocks, and chat that stays open.
 - Step 11: daily games, sent back and forth as links.
 - Step 12: a friends list, so only the first game with someone needs a link.
+- Step 13: help while playing: tips, why a bug is stuck, the last move, and taking a move back against bots.
 
 ## 1. Decisions already made
 
@@ -286,6 +287,14 @@ src/
 - Later, either one picks the other from Play a Friend. Both need the game open. The other side gets Play or Not now.
 - A call starts with both sides signing random characters, so nobody can pose as a friend. Anyone not in the list is turned away unheard.
 - No usernames, accounts or passwords. With an empty list nothing outside is contacted.
+
+### Step 13: Help while playing (done)
+**This step adds** small helpers for newer players.
+
+- Tapping a bug shows one line on how it moves. Settings can turn these tips off.
+- Tapping one of your bugs that can't move says why. This stays on. The reason comes from `src/rules/stuck.js`.
+- The last move is marked softly in blue: where it came from and where it went.
+- Against bots, the menu has Take back my move, on your turn, as often as you like. Not in games with people.
 
 ---
 

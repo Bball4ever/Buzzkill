@@ -29,6 +29,23 @@ export const BUGS = [
   { type: 'M', extra: true, spot: 'mosquito', show: 'wM', text: 'Copies any bug it touches, yours or theirs. Here it touches a grasshopper and a queen, so it can jump or move 1 space. Touching only the other mosquito, it can\'t move. Once it has climbed up like a beetle, it stays a beetle until it comes down.' },
   { type: 'P', extra: true, spot: 'pillbug', show: 'wP', text: 'Moves 1 space like the queen. Or, instead of moving, it throws a bug beside it over itself to another empty space it touches. It can throw either color.' },
 ];
+export const TIPS = { // one line each, shown when a bug is tapped
+  Q: 'Moves 1 space. Keep her safe!',
+  B: 'Moves 1 space, and can climb on other bugs.',
+  S: 'Moves exactly 3 spaces around the edge.',
+  G: 'Jumps in a straight line over other bugs.',
+  A: 'Moves as far as you like around the edge.',
+  L: 'Moves 2 spaces on top of other bugs, then 1 down.',
+  M: 'Copies the moves of any bug it touches.',
+  P: 'Moves 1 space, or throws a bug beside it over itself.',
+};
+export const STUCK = { // by the answers in rules/stuck.js
+  queen: "Your bugs can't move until your queen is down.",
+  thrown: 'A pillbug just threw it, so it has to rest for a turn.',
+  group: 'Moving it would split the group.',
+  copycat: "It isn't touching a bug it can copy.",
+  blocked: "There's no space it can reach right now.",
+};
 export const THROWING = { spot: 'pillbug', throwing: 'wP', text: 'The pink spaces are where this pillbug can throw the queen. It can\'t throw a bug that moved on the turn just before, one that is in a stack, or one that holds the group together. A bug that was just thrown can\'t move, throw or be thrown on the next turn. A mosquito touching a pillbug can throw too.' };
 export const RULES = [
   { title: 'The goal', text: ['Surround the other queen on all 6 sides. It doesn\'t matter whose bugs do it. If both queens are surrounded by the same move, it\'s a draw.'] },
