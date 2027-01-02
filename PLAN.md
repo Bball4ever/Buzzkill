@@ -293,7 +293,7 @@ src/
 
 - Tapping a bug shows one line on how it moves. Settings can turn these tips off.
 - Tapping one of your bugs that can't move says why. This stays on. The reason comes from `src/rules/stuck.js`.
-- The last move is marked softly in blue: where it came from and where it went.
+- The last move is marked in orange: a dot where it came from and a circle on the bug. Round, so it doesn't look like a space you can move to.
 - Against bots, the menu has Take back my move, on your turn, as often as you like. Not in games with people.
 
 ---

@@ -52,6 +52,12 @@ export function ringMark(scene) { // a hex outline, for the trapped queen
 }
 const flat = pts => [{ pts, y: 0 }, { pts, y: 0.02 }];
 export const walkMark = scene => build('walk', scene, flat(outline(0.78, 0.18)));
+const round = r => Array.from({ length: 36 }, (_, i) => [r * Math.cos((i * Math.PI) / 18), r * Math.sin((i * Math.PI) / 18)]);
+export const dotMark = scene => build('trail', scene, flat(round(0.24)));
+export function circleMark(scene) {
+  const outer = round(0.79), inner = round(0.7);
+  return build('last', scene, [{ pts: outer, y: 0 }, { pts: outer, y: 0.03 }, { pts: inner, y: 0.03 }, { pts: inner, y: 0 }], false);
+}
 export function throwMark(scene) { // a six-pointed star
   const pts = [];
   for (let i = 0; i < 12; i++) {
