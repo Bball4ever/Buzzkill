@@ -26,10 +26,12 @@ test('refreshing either side, and 10 seconds without a line, all pick up where t
   await sameBoards(page, friend, GAME.slice(0, 8));
   await turns(both, 8, 10);
   await hook(page, 'cut', 10_000);
+  const late = friend.waitForTimeout(8000); // counted from the cut, however long the move takes on a slow machine
   await expect(friend.getByText('Hana is disconnected')).toBeVisible();
-  await playMove(page, GAME[10]); // playing on meanwhile is fine
-  await page.waitForTimeout(8000);
-  await expect(friend.getByText('Hana is disconnected')).toBeVisible();
+  await Promise.all([
+    playMove(page, GAME[10]), // playing on meanwhile is fine
+    late.then(() => expect(friend.getByText('Hana is disconnected')).toBeVisible()),
+  ]);
   await back(friend);
   await back(page);
   await sameBoards(page, friend, GAME.slice(0, 11));
